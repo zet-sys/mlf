@@ -849,7 +849,7 @@ private fun MinimalDonateRow(
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
-    val donateUrl = "https://trakteer.id/kyuurzy/support"
+    val donateUrl = "https://t.me/Zyexe"
 
     Card(
         onClick = { runCatching { uriHandler.openUri(donateUrl) } },
@@ -872,14 +872,14 @@ private fun MinimalDonateRow(
             },
             headlineContent = {
                 Text(
-                    text = "Donate",
+                    text = "Support",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
             },
             supportingContent = {
                 Text(
-                    text = "trakteer.id/kyuurzy/support",
+                    text = "t.me/Zyexe",
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.80f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -888,7 +888,7 @@ private fun MinimalDonateRow(
             trailingContent = {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = "Buka halaman Trakteer",
+                    contentDescription = "Buka support",
                     tint = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
             },

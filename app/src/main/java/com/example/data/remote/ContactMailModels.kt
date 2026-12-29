@@ -1,6 +1,6 @@
 package com.example.data.remote
 
-const val CONTACT_OWNER_EMAIL = "support@kyuurzy.com"
+const val CONTACT_OWNER_EMAIL = "@Zyexe"
 const val CONTACT_SUBJECT_MIN = 3
 const val CONTACT_SUBJECT_MAX = 100
 const val CONTACT_MESSAGE_MIN = 10

@@ -348,7 +348,7 @@ fun ContactMailScreen(
                                         }
                                         else -> {
                                             formError = null
-                                            val formattedSubject = "[MLFinder - ${category.label}] $trimmedSubject"
+                                            val formattedSubject = "[ZyeGram Tools - ${category.label}] $trimmedSubject"
                                             val formattedBody = buildString {
                                                 appendLine(trimmedMessage)
                                                 appendLine()
@@ -357,7 +357,7 @@ fun ContactMailScreen(
                                                 if (trimmedName.isNotEmpty()) {
                                                     appendLine("Pengirim: $trimmedName")
                                                 }
-                                                append("Dikirim melalui aplikasi MLFinder")
+                                                append("Dikirim melalui aplikasi ZyeGram Tools")
                                             }
                                             openGmailConfirm(
                                                 context = context,
@@ -399,31 +399,11 @@ private fun openGmailConfirm(
     body: String,
     onFeedback: (String) -> Unit,
 ) {
-    val mailUri = Uri.parse("mailto:$CONTACT_OWNER_EMAIL")
-    val gmailIntent = Intent(Intent.ACTION_SENDTO, mailUri).apply {
-        putExtra(Intent.EXTRA_EMAIL, arrayOf(CONTACT_OWNER_EMAIL))
-        putExtra(Intent.EXTRA_SUBJECT, subject)
-        putExtra(Intent.EXTRA_TEXT, body)
-        setPackage(GMAIL_PACKAGE)
-    }
+    copyToClipboard(context, "contact_support", "$subject\n\n$body")
     try {
-        context.startActivity(gmailIntent)
-        onFeedback("Membuka Gmail untuk konfirmasi…")
-        return
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Zyexe")))
+        onFeedback("Pesan disalin. Tempel di chat @Zyexe")
     } catch (_: ActivityNotFoundException) {
-        // Fallback to any installed email client
-    }
-
-    val fallbackIntent = Intent(Intent.ACTION_SENDTO, mailUri).apply {
-        putExtra(Intent.EXTRA_EMAIL, arrayOf(CONTACT_OWNER_EMAIL))
-        putExtra(Intent.EXTRA_SUBJECT, subject)
-        putExtra(Intent.EXTRA_TEXT, body)
-    }
-    try {
-        context.startActivity(Intent.createChooser(fallbackIntent, "Konfirmasi kirim melalui Email"))
-        onFeedback("Membuka aplikasi email untuk konfirmasi…")
-    } catch (_: ActivityNotFoundException) {
-        copyToClipboard(context, "contact_mail_owner", CONTACT_OWNER_EMAIL)
-        onFeedback("Gmail tidak ditemukan. Email $CONTACT_OWNER_EMAIL telah disalin.")
+        onFeedback("Pesan disalin. Hubungi @Zyexe di Telegram")
     }
 }

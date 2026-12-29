@@ -633,8 +633,8 @@ fun PosterGeneratorDialog(
                                     isSaving = false
                                     res.fold(
                                         onSuccess = {
-                                            localFeedback = "Poster tersimpan di Pictures/MLFinder"
-                                            onShowMessage("Poster tersimpan di Pictures/MLFinder")
+                                            localFeedback = "Poster tersimpan di Pictures/ZyeGram Tools"
+                                            onShowMessage("Poster tersimpan di Pictures/ZyeGram Tools")
                                         },
                                         onFailure = {
                                             val err = it.message ?: "Gagal menyimpan poster"

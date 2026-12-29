@@ -14,45 +14,9 @@ enum class AppIconStyle(
 ) {
     DEFAULT(
         label = "Bawaan",
-        subtitle = "Klasik MLFinder",
+        subtitle = "ZyeGram Tools",
         aliasClassName = "com.example.LauncherDefault",
         previewRes = R.drawable.ic_launcher_art,
-    ),
-    SPIDER(
-        label = "Spider",
-        subtitle = "Kustom 1",
-        aliasClassName = "com.example.LauncherSpider",
-        previewRes = R.drawable.ic_custom_spider,
-    ),
-    NOIR(
-        label = "Noir",
-        subtitle = "Kustom 2",
-        aliasClassName = "com.example.LauncherNoir",
-        previewRes = R.drawable.ic_custom_noir,
-    ),
-    SKETCH(
-        label = "Sketch",
-        subtitle = "Kustom 3",
-        aliasClassName = "com.example.LauncherSketch",
-        previewRes = R.drawable.ic_custom_sketch,
-    ),
-    SLAYER(
-        label = "Slayer",
-        subtitle = "Kustom 4",
-        aliasClassName = "com.example.LauncherSlayer",
-        previewRes = R.drawable.ic_custom_slayer,
-    ),
-    FLAG(
-        label = "Tricolor",
-        subtitle = "Kustom 5",
-        aliasClassName = "com.example.LauncherFlag",
-        previewRes = R.drawable.ic_custom_flag,
-    ),
-    MONO(
-        label = "Mono",
-        subtitle = "Kustom 6",
-        aliasClassName = "com.example.LauncherMono",
-        previewRes = R.drawable.ic_custom_mono,
     ),
 }
 

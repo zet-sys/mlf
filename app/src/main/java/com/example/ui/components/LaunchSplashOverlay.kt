@@ -74,7 +74,7 @@ fun LaunchSplashOverlay(
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val measurer = rememberTextMeasurer()
                 val density = LocalDensity.current
-                val word = "MLFinder"
+                val word = "ZyeGram Tools"
                 val availableWidth = with(density) { (maxWidth * 0.86f).toPx() }
                 val fittedSize = remember(availableWidth) {
                     var size = 114f

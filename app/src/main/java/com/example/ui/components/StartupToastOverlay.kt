@@ -98,17 +98,17 @@ fun StartupToastOverlay(
             StartupToastItem(
                 id = "owner_telegram",
                 title = "Kontak Owner",
-                body = "Ada saran atau kendala? Hubungi @yth_kurth lewat Telegram.",
+                body = "Ada saran atau kendala? Hubungi @Zyexe lewat Telegram.",
                 icon = Icons.AutoMirrored.Rounded.Send,
                 accent = primary,
                 primaryLabel = "Telegram",
-                primaryUrl = "https://t.me/yth_kurth",
-                copyValue = "@yth_kurth",
+                primaryUrl = "https://t.me/Zyexe",
+                copyValue = "@Zyexe",
             ),
             StartupToastItem(
                 id = "free_notice",
                 title = "100% Gratis",
-                body = "MLFinder gratis sepenuhnya dan tidak dijual sama sekali. Hati-hati jika ada pihak yang memperjualbelikannya.",
+                body = "ZyeGram Tools gratis sepenuhnya dan tidak dijual sama sekali. Hati-hati jika ada pihak yang memperjualbelikannya.",
                 icon = Icons.Rounded.VerifiedUser,
                 accent = primary,
             ),
@@ -128,12 +128,12 @@ fun StartupToastOverlay(
             ),
             StartupToastItem(
                 id = "support_app",
-                title = "Dukung MLFinder",
-                body = "Ganti palet warna di Settings atau dukung lewat Trakteer.",
+                title = "Support @Zyexe",
+                body = "Ganti palet warna di Settings atau hubungi support di Telegram.",
                 icon = Icons.Rounded.Favorite,
                 accent = tertiary,
-                primaryLabel = "Trakteer",
-                primaryUrl = "https://trakteer.id/kyuurzy/support",
+                primaryLabel = "Support",
+                primaryUrl = "https://t.me/Zyexe",
             ),
         )
     }

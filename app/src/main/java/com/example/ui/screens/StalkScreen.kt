@@ -240,13 +240,13 @@ fun StalkScreen(
                     } else {
                         IconButton(
                             onClick = {
-                                runCatching { uriHandler.openUri("https://trakteer.id/kyuurzy/support") }
+                                runCatching { uriHandler.openUri("https://t.me/Zyexe") }
                             },
                             modifier = Modifier.testTag("home_donate_button"),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.VolunteerActivism,
-                                contentDescription = "Dukung MLFinder",
+                                contentDescription = "Support @Zyexe",
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
@@ -408,7 +408,7 @@ private fun HomeWelcomeSection(
 
     val heroSlides = remember {
         listOf(
-            HeroSlide(R.drawable.img_home_banner, "Banner MLFinder", Alignment.Center, "MLFINDER"),
+            HeroSlide(R.drawable.img_home_banner, "Banner ZyeGram Tools", Alignment.Center, "ZYEGRAM"),
             HeroSlide(R.drawable.img_home_slide_manga, "Raja Iblis", BiasAlignment(0f, -0.30f), "RAJA IBLIS"),
             HeroSlide(R.drawable.img_home_slide_reze, "Reze", BiasAlignment(0f, -0.22f), "REZE"),
         )

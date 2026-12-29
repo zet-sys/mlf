@@ -537,7 +537,7 @@ fun PlayerIdentityHeroCard(
                     FilledTonalButton(
                         onClick = {
                             val summary = buildString {
-                                appendLine("MLFinder • ${profile.nickname}")
+                                appendLine("ZyeGram Tools • ${profile.nickname}")
                                 appendLine("ID: ${profile.id} (${profile.zone})")
                                 appendLine("Rank: ${profile.rank ?: "-"} | Tertinggi: ${profile.highestRank ?: "-"}")
                                 appendLine("Hero: ${profile.heroes} | Skin: ${profile.skinsTotal} | Match: ${formatCount(profile.matches)}")

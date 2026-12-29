@@ -42,7 +42,7 @@ suspend fun saveImageUrlToGallery(
         val rawResult = runCatching {
             val req = Request.Builder()
                 .url(cleanUrl)
-                .header("User-Agent", "MLFinder-Android/2.0")
+                .header("User-Agent", "ZyeGram-Android/2.0")
                 .build()
             NetworkModule.imageOkHttpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
@@ -68,7 +68,7 @@ suspend fun saveImageUrlToGallery(
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Images.Media.MIME_TYPE, mimeType)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/MLFinder")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/ZyeGram Tools")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         }
@@ -99,7 +99,7 @@ suspend fun saveImageUrlToGallery(
                 }
                 resolver.update(uri, publish, null, null)
             }
-            "Pictures/MLFinder/$fileName"
+            "Pictures/ZyeGram Tools/$fileName"
         } catch (e: Throwable) {
             resolver.delete(uri, null, null)
             throw e

@@ -72,7 +72,7 @@ object NetworkModule {
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
                     .header("Accept", "application/json")
-                    .header("User-Agent", "MLFinder-Android/2.0")
+                    .header("User-Agent", "ZyeGram-Android/2.0")
                     .build()
                 chain.proceed(request)
             }

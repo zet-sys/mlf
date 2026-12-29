@@ -63,6 +63,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.delay
@@ -157,270 +165,123 @@ fun LiquidNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     val selectedIndex = items.indexOfFirst { it.selected }.coerceAtLeast(0)
-    val barShape = RoundedCornerShape(36.dp)
-    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val current by rememberUpdatedState(items)
+    var touchX by remember { mutableStateOf<Float?>(null) }
+    val pressed = touchX != null
+    val ink = MaterialTheme.colorScheme.onSurface
+    val pill = RoundedCornerShape(50)
 
-    // ── State interaktif ──────────────────────────────────────────
-    var isDragging by remember { mutableStateOf(false) }
-    var dragX by remember { mutableStateOf<Float?>(null) }
-    var bubbleIndex by remember { mutableStateOf<Int?>(null) }
-    val itemCenters = remember { mutableStateMapOf<Int, Float>() }
-
-    LaunchedEffect(bubbleIndex) {
-        if (bubbleIndex != null) {
-            delay(1600)
-            bubbleIndex = null
-        }
-    }
-
-    val interacting = isDragging || bubbleIndex != null
-    val barScale by animateFloatAsState(
-        targetValue = if (interacting) 1.02f else 1f,
-        animationSpec = floatSpring,
-        label = "liquid_bar_scale",
-    )
-    val barElevation by animateDpAsState(
-        targetValue = if (interacting) 20.dp else 12.dp,
-        animationSpec = liquidSpring,
-        label = "liquid_bar_elevation",
-    )
-
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .height(72.dp)
             .testTag("app_navigation_bar"),
-        contentAlignment = Alignment.Center,
     ) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            val itemWidth = maxWidth / items.size
-            val itemWidthPx = with(density) { itemWidth.toPx() }
-            val maxWidthPx = with(density) { maxWidth.toPx() }
-            val indicatorWidth = itemWidth - 16.dp
-            val indicatorWidthPx = with(density) { indicatorWidth.toPx() }
-            val selectedOffset = itemWidth * selectedIndex + 8.dp
+        val density = LocalDensity.current
+        val itemWidth = maxWidth / items.size
+        val itemWidthPx = with(density) { itemWidth.toPx() }
+        val hovered = touchX?.let { (it / itemWidthPx).toInt().coerceIn(0, items.lastIndex) } ?: selectedIndex
 
-            // Target indikator: mengikuti jari saat drag, membal ke tab saat lepas.
-            val dragTargetOffset = dragX?.let { x ->
-                (x - indicatorWidthPx / 2f)
-                    .coerceIn(0f, (maxWidthPx - indicatorWidthPx).coerceAtLeast(0f))
-                    .let { with(density) { it.toDp() } }
-            }
-            val targetOffset = dragTargetOffset ?: selectedOffset
+        // Lensa mengikuti jari; saat dilepas membal ke tab terpilih.
+        val center = touchX?.let { with(density) { it.toDp() }.coerceIn(itemWidth / 2, maxWidth - itemWidth / 2) }
+            ?: (itemWidth * selectedIndex + itemWidth / 2)
+        val lensCenter by animateDpAsState(center, liquidSpring, label = "lens_x")
+        val lensWidth by animateDpAsState(if (pressed) itemWidth + 14.dp else itemWidth - 8.dp, liquidSpring, label = "lens_w")
+        val lensHeight by animateDpAsState(if (pressed) 88.dp else 62.dp, liquidSpring, label = "lens_h")
 
-            val offset by animateDpAsState(
-                targetValue = targetOffset,
-                animationSpec = liquidSpring,
-                label = "liquid_indicator_offset",
-            )
-            val distance = abs((targetOffset - offset).value)
-            val stretch = 1f + 0.22f * min(1f, distance / 120f)
-            val indicatorCorner = 24.dp - (6.dp * min(1f, (stretch - 1f) / 0.22f))
-            val offsetPx = with(density) { offset.toPx() }
+        // Badan kaca gelap dengan garis tepi tipis.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .shadow(12.dp, pill)
+                .clip(pill)
+                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f))
+                .border(1.dp, Brush.verticalGradient(listOf(ink.copy(alpha = 0.30f), ink.copy(alpha = 0.08f), ink.copy(alpha = 0.22f))), pill),
+        )
 
-            // Kilau specular: mengikuti jari, atau tab aktif saat diam.
-            val highlightCenterPx = dragX
-                ?: itemCenters[selectedIndex]
-                ?: (selectedIndex * itemWidthPx + itemWidthPx / 2f)
-            val highlightOffsetPx = (highlightCenterPx - with(density) { 70.dp.toPx() })
-                .coerceIn(-40f, maxWidthPx - 100f)
-
-            // Halo kedalaman ala VisionOS di belakang bar.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(72.dp)
-                    .graphicsLayer { scaleX = 1.04f; scaleY = 1.18f; translationY = 6f }
-                    .clip(barShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                Color.Transparent,
-                            ),
+        // Indikator: pil redup saat diam, lensa bening yang menonjol saat ditekan.
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .offset { IntOffset((lensCenter - lensWidth / 2).roundToPx(), 0) }
+                .requiredSize(lensWidth, lensHeight)
+                .clip(pill)
+                .background(ink.copy(alpha = if (pressed) 0.07f else 0.11f))
+                .border(
+                    width = if (pressed) 1.5.dp else 0.5.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            ink.copy(alpha = if (pressed) 0.75f else 0.14f),
+                            ink.copy(alpha = 0.06f),
+                            ink.copy(alpha = if (pressed) 0.55f else 0.10f),
                         ),
                     ),
-            )
-
-            // Latar kaca (di bawah indikator & ikon).
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(72.dp)
-                    .graphicsLayer { scaleX = barScale; scaleY = barScale }
-                    .shadow(barElevation, barShape)
-                    .clip(barShape)
-                    .background(liquidGlassBrush())
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), barShape),
-            )
-
-            // Fringe kromatik: garis tepi cyan/magenta 1dp — kesan bias lensa.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(72.dp)
-                    .offset { IntOffset(-1, -1) }
-                    .clip(barShape)
-                    .border(1.dp, Color.Cyan.copy(alpha = 0.10f), barShape),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(72.dp)
-                    .offset { IntOffset(1, 1) }
-                    .clip(barShape)
-                    .border(1.dp, Color.Magenta.copy(alpha = 0.10f), barShape),
-            )
-
-            // Kilau specular yang bergerak mengikuti jari.
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(highlightOffsetPx.toInt(), 0) }
-                    .size(140.dp, 72.dp)
-                    .clip(barShape)
-                    .background(liquidHighlightBrush()),
-            )
-
-            // Pil indikator cair.
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(offsetPx.toInt(), 0) }
-                    .padding(top = 12.dp)
-                    .graphicsLayer {
-                        scaleX = stretch
-                        scaleY = 1f - 0.12f * (stretch - 1f)
-                    }
-                    .size(width = indicatorWidth, height = 48.dp)
-                    .shadow(8.dp, RoundedCornerShape(indicatorCorner))
-                    .clip(RoundedCornerShape(indicatorCorner))
-                    .background(liquidIndicatorBrush()),
-            )
-
-            // Item + deteksi drag (scrub) di seluruh bar.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(72.dp)
-                    .pointerInput(items.size) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { start ->
-                                isDragging = true
-                                dragX = start.x
-                            },
-                            onDragEnd = {
-                                isDragging = false
-                                dragX = null
-                            },
-                            onDragCancel = {
-                                isDragging = false
-                                dragX = null
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                dragX = change.position.x
-                                val idx = (change.position.x / itemWidthPx)
-                                    .toInt()
-                                    .coerceIn(0, items.lastIndex)
-                                if (idx != selectedIndex) {
-                                    items[idx].onClick()
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            },
-                        )
-                    },
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items.forEachIndexed { idx, item ->
-                    val center = itemCenters[idx]
-                    // Magnifikasi ala Dock: ikon dekat jari membesar.
-                    val magnify = if (dragX != null && center != null) {
-                        1f + 0.28f * (1f - min(1f, abs(center - dragX!!) / (itemWidthPx * 1.1f)))
-                    } else {
-                        1f
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .onGloballyPositioned { coords ->
-                                itemCenters[idx] =
-                                    coords.positionInParent().x + coords.size.width / 2f
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LiquidNavItemContent(
-                            item = item,
-                            magnifyScale = magnify,
-                            modifier = Modifier.fillMaxSize(),
-                            onLongClick = {
-                                bubbleIndex = idx
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            },
-                        )
-                    }
-                }
-            }
-
-            // Gelembung kaca saat long-press: ikon + nama tab di atas bar.
-            AnimatedVisibility(
-                visible = bubbleIndex != null,
-                enter = fadeIn() + scaleIn(
-                    animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
-                    initialScale = 0.7f,
+                    shape = pill,
                 ),
-                exit = fadeOut() + scaleOut(targetScale = 0.7f),
-                modifier = Modifier.align(Alignment.TopStart),
-            ) {
-                bubbleIndex?.let { idx ->
-                    val item = items[idx]
-                    val center = itemCenters[idx]
-                        ?: (idx * itemWidthPx + itemWidthPx / 2f)
-                    val bubbleWidthPx = with(density) { 132.dp.toPx() }
-                    // Gelembung melayang 52dp di atas bar (menggambar di luar
-                    // batas bar — BoxWithConstraints tidak meng-clip anaknya).
-                    val bubbleOffsetYPx = with(density) { (-52).dp.toPx().toInt() }
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    (center - bubbleWidthPx / 2f).toInt()
-                                        .coerceIn(0, (maxWidthPx - bubbleWidthPx).toInt().coerceAtLeast(0)),
-                                    bubbleOffsetYPx,
-                                )
+        )
+
+        Row(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(items.size) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        var x = down.position.x
+                        touchX = x
+                        var cancelled = true
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    cancelled = false
+                                    change.consume()
+                                    break
+                                }
+                                x = change.position.x
+                                touchX = x
+                                change.consume()
                             }
-                            .size(width = 132.dp, height = 44.dp)
-                            .shadow(10.dp, RoundedCornerShape(22.dp))
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(liquidGlassBrush())
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(22.dp))
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = item.selectedIcon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = item.label,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false,
-                                autoSize = TextAutoSize.StepBased(
-                                    minFontSize = 8.sp,
-                                    maxFontSize = 13.sp,
-                                    stepSize = 0.5.sp,
-                                ),
-                            )
+                            if (!cancelled) {
+                                val index = (x / itemWidthPx).toInt().coerceIn(0, current.lastIndex)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                current[index].onClick()
+                            }
+                        } finally {
+                            touchX = null
                         }
                     }
+                },
+        ) {
+            items.forEachIndexed { index, item ->
+                val active = index == hovered
+                val color by animateColorAsState(
+                    if (active) ink else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    label = "nav_color",
+                )
+                val zoom by animateFloatAsState(if (active && pressed) 1.18f else 1f, floatSpring, label = "nav_zoom")
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .graphicsLayer { scaleX = zoom; scaleY = zoom }
+                        .testTag(item.testTag)
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Tab
+                            selected = item.selected
+                            onClick { item.onClick(); true }
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = if (active) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(26.dp),
+                    )
+                    Text(text = item.label, color = color, maxLines = 1, softWrap = false, fontSize = 11.sp)
                 }
             }
         }

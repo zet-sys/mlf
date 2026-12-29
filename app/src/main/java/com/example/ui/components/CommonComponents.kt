@@ -778,7 +778,7 @@ fun SkinDetailBottomSheet(
                             appendLine("${skin.hero} — ${skin.name}")
                             appendLine("Seri: $seriesLabel • Tier: $tierLabel")
                             if (skin.painted) appendLine("Status: Painted")
-                            append("MLFinder Skin Archive")
+                            append("ZyeGram Tools Skin Archive")
                         }
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             putExtra(Intent.EXTRA_TEXT, shareText)
