@@ -220,7 +220,7 @@ private fun styles(name: String): List<String> {
     val small = name.map { if (it.lowercaseChar() in 'a'..'z') SMALL_CAPS[it.lowercaseChar() - 'a'] else it }.joinToString("")
     val wide = shift(name, 0xFF21, 0xFF41)
     val circle = shift(name, 0x24B6, 0x24D0)
-    return listOf(small, wide, circle, "꧁$name꧂", "『$small』", "★彡 $small 彡★", "乂$wide乂", "×͜× $small", "亗 $name 亗")
+    return listOf(small, wide, circle, "꧁$name꧂", "『$small』", "★彡 $small 彡★", "乂${wide}乂", "×͜× $small", "亗 $name 亗")
 }
 
 @Composable
