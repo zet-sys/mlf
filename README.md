@@ -1,1 +1,344 @@
-# mlf
+<div align="center">
+
+  <img src="https://raw.githubusercontent.com/kiuur/MLFinder/main/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="160" height="160" alt="MLFinder Logo" style="border-radius: 22%">
+
+  <h1>MLFinder</h1>
+
+  <p align="center">
+    <strong>Profil &amp; Koleksi MLBB, rapi dalam satu aplikasi.</strong>
+    <br />
+    <em>Inspeksi profil, cari akun lewat nickname atau User ID, dan lihat seluruh koleksi skin-nya — cepat, offline-first, dan enak dilihat.</em>
+  </p>
+
+  <p align="center">
+    <a href="#features"><b>Features</b></a> •
+    <a href="#screenshots"><b>Screenshots</b></a> •
+    <a href="#download-now"><b>Download</b></a> •
+    <a href="#build"><b>Build</b></a> •
+    <a href="https://github.com/kiuur/MLFinder/issues/new"><b>Support</b></a>
+  </p>
+
+  <div align="center">
+    <img src="https://img.shields.io/badge/Android-24%2B-6366f1?style=for-the-badge&labelColor=1e1e2e&logo=android&logoColor=white" alt="Android" />
+    <img src="https://img.shields.io/badge/Kotlin-Compose-6366f1?style=for-the-badge&labelColor=1e1e2e&logo=kotlin&logoColor=white" alt="Kotlin" />
+    <img src="https://img.shields.io/badge/Material%203-Expressive-6366f1?style=for-the-badge&labelColor=1e1e2e&logo=materialdesign&logoColor=white" alt="Material 3" />
+    <img src="https://img.shields.io/badge/Version-2.0-6366f1?style=for-the-badge&labelColor=1e1e2e&logo=android&logoColor=white" alt="Version 2.0" />
+    <img src="https://img.shields.io/github/stars/kiuur/MLFinder?style=for-the-badge&color=6366f1&labelColor=1e1e2e&logo=github" alt="Stars" />
+    <img src="https://img.shields.io/github/last-commit/kiuur/MLFinder?style=for-the-badge&color=6366f1&labelColor=1e1e2e&logo=github" alt="Last commit" />
+    <a href="https://github.com/kiuur/MLFinder/actions/workflows/build-apk.yml"><img src="https://img.shields.io/github/actions/workflow/status/kiuur/MLFinder/build-apk.yml?style=for-the-badge&color=6366f1&labelColor=1e1e2e&logo=githubactions&logoColor=white" alt="Build" /></a>
+  </div>
+
+<br />
+
+<div align="center">
+
+  <a href="https://kotlinlang.org" target="_blank">
+    <img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/built-with/kotlin/cozy.svg" alt="MLFinder | Kotlin" />
+  </a>
+  <a href="https://developer.android.com/jetpack/compose" target="_blank">
+    <img src="https://img.shields.io/badge/Built%20with-Jetpack%20Compose-4285F4?style=for-the-badge&labelColor=1e1e2e&logo=jetpackcompose&logoColor=white" alt="MLFinder | Jetpack Compose" />
+  </a>
+</div>
+
+</div>
+
+<hr />
+
+> [!CAUTION]
+> **BUKAN APLIKASI RESMI MOONTON**
+>
+> `MLFinder` adalah proyek pribadi dan **tidak berafiliasi dengan Moonton**. Aplikasi ini tidak memodifikasi akun, tidak mengirim data ke pihak ketiga di luar API milik proyek, dan hanya menampilkan data profil yang memang bisa dilihat publik lewat in-game.
+>
+> Semua nama hero, skin, dan aset visual **Mobile Legends: Bang Bang** adalah milik Moonton.
+
+---
+
+> [!WARNING]
+> **Fork tidak didukung.**
+> Tidak ada bantuan, maintenance, atau troubleshooting untuk versi fork dari proyek ini. Kalau tetap dipakai, risiko ditanggung sendiri.
+
+**MLFinder** bukan sekadar wrapper situs cek skin. Semua sesi, parsing, dan penyusunan koleksi terjadi di aplikasi lewat API milik proyek — dibangun dengan Kotlin dan Jetpack Compose supaya hasilnya ringan, konsisten, dan enak dipakai sehari-hari.
+
+---
+
+## 📸 Showcase
+
+<div align="center" id="screenshots">
+
+<img src="https://cdn.nekohime.site/file/20mh5qle.jpg" alt="Beranda" width="30%" />
+<img src="https://cdn.nekohime.site/file/5z0pocn2.jpg" alt="Pencarian" width="30%" />
+<img src="https://cdn.nekohime.site/file/5gqvx1ay.jpg" alt="Profil Pemain" width="30%" />
+
+</div>
+
+---
+
+## ✨ Features
+
+<div align="center" id="features">
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <div align="left">
+        <h3>Profil &amp; Inspeksi</h3>
+        <ul>
+          <li>Rank saat ini dan rank tertinggi lengkap dengan bintang</li>
+          <li>Total skin, total match, likes, pengikut, following</li>
+          <li>Battle likes dan likes profil</li>
+          <li>Gelar, squad, lane favorit, dan gender</li>
+          <li>Level serta poin koleksi</li>
+          <li>Tanggal dibuat akun dan umur akun</li>
+          <li>Afinitas: partner dikelompokkan per kategori (Pasangan, Saudara, Sahabat, Orang Kepercayaan) plus status, skor intimasi, dan showcase</li>
+        </ul>
+      </div>
+    </td>
+    <td width="50%" valign="top">
+      <div align="left">
+        <h3>Pencarian</h3>
+        <ul>
+          <li>Cari lewat nickname atau User ID + Zone ID</li>
+          <li>Hasil lengkap: rank, skin, level, squad, status aktif, bio</li>
+          <li>Latensi respons ditampilkan (cache vs live)</li>
+          <li>Pencarian terakhir bisa dipanggil ulang sekali tap</li>
+        </ul>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <div align="left">
+        <h3>Koleksi Skin</h3>
+        <ul>
+          <li>Grid skin dengan potret resmi tiap skin</li>
+          <li>Grouping per tier dan seri (StarLight, Annual Starlight, Collector, MSC, season, dan lainnya)</li>
+          <li>Pencarian di dalam koleksi: hero, nama skin, atau seri</li>
+          <li>Painted variant punya entri sendiri</li>
+          <li>Rincian per kategori: Grand, Exquisite, Deluxe, Exceptional, Painted, Resplendent</li>
+        </ul>
+      </div>
+    </td>
+    <td width="50%" valign="top">
+      <div align="left">
+        <h3>Poster &amp; Galeri</h3>
+        <ul>
+          <li>Generate poster koleksi skin langsung dari hp</li>
+          <li>Gaya Pixel Expressive, kartu bisa dipilih</li>
+          <li>Hasil poster siap dibagikan</li>
+          <li>Galeri poster di beranda</li>
+        </ul>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <div align="left">
+        <h3>Penyimpanan &amp; Riwayat</h3>
+        <ul>
+          <li>Riwayat pencarian tersimpan otomatis (Room, offline)</li>
+          <li>Favorit tersimpan lokal</li>
+          <li>Bersihkan cache gambar kapan saja</li>
+          <li>Hapus seluruh riwayat dan reset pengaturan</li>
+        </ul>
+      </div>
+    </td>
+    <td width="50%" valign="top">
+      <div align="left">
+        <h3>Tampilan &amp; Preferensi</h3>
+        <ul>
+          <li>Material 3 Expressive dengan MotionScheme</li>
+          <li>Palet warna bisa diganti</li>
+          <li>Bio di hasil cari bisa dinyalakan/dimatikan</li>
+          <li>Efek zoom kartu skin</li>
+          <li>Mode simpan otomatis riwayat</li>
+        </ul>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <div align="left">
+        <h3>Contact Mail</h3>
+        <ul>
+          <li>Kirim pesan langsung ke developer via aplikasi email favoritmu</li>
+          <li>Tanpa login &mdash; langsung compose ke <code>support@kyuurzy.com</code></li>
+          <li>Subjek + isi pesan, kategori tersusun rapi</li>
+          <li>Salin alamat email tujuan dengan sekali tap</li>
+        </ul>
+      </div>
+    </td>
+    <td width="50%" valign="top">
+      <div align="left">
+        <h3>Tampilan Sesuai Selera</h3>
+        <ul>
+          <li>Toggle tampilkan/sembunyikan tanggal dibuat &amp; umur akun</li>
+          <li>Toggle tampilkan/sembunyikan section Afinitas</li>
+          <li>Pengaturan tersimpan permanen di perangkat</li>
+          <li>Default keduanya aktif</li>
+        </ul>
+      </div>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+---
+
+## 📥 Download Now
+
+<div align="center" id="download-now">
+
+<h2>Build Terbaru</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th align="center">GitHub Actions</th>
+      <th align="center">GitHub Releases</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <a href="https://github.com/kiuur/MLFinder/actions/workflows/build-apk.yml">
+          <img src="https://img.shields.io/badge/Build%20APK-GitHub%20Actions-6366f1?style=for-the-badge&labelColor=1e1e2e&logo=githubactions&logoColor=white" height="45" alt="Build APK">
+        </a>
+      </td>
+      <td align="center">
+        <a href="https://github.com/kiuur/MLFinder/releases/latest">
+          <img src="https://img.shields.io/badge/Download-Latest%20Release-6366f1?style=for-the-badge&labelColor=1e1e2e&logo=github&logoColor=white" height="45" alt="Download">
+        </a>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+</div>
+
+> [!WARNING]
+> **Sumber resmi cuma dua:** GitHub Actions artifact dan GitHub Releases dari repo ini. File APK yang di-share ulang di grup atau situs lain bukan build resmi dan tidak didukung.
+
+## 🗒️ Changelog
+
+### v2.2 — Navigasi Liquid Glass Interaktif (iOS 26 / VisionOS)
+
+- **Geser antar tab (scrub).** Seret jari menyamping di atas bar: indikator cair mengikuti jari, tab berpindah saat jari melewati batas tab, dengan getar haptic tiap pindah tab. Lepas jari, indikator membal ke tab dengan spring.
+- **Magnifikasi ala Dock.** Ikon di dekat jari membesar, makin jauh makin kecil — seperti Dock macOS / VisionOS.
+- **Tekan & tahan.** Tahan sebuah tab: muncul gelembung kaca di atas bar berisi ikon + nama tab, dengan getar haptic, lalu hilang sendiri setelah ~1,6 detik.
+- **Kaca lebih dalam.** Halo warna primer di belakang bar (kedalaman ala VisionOS), fringe kromatik cyan/magenta di tepi (kesan bias lensa), kilau specular yang mengikuti jari / tab aktif, dan bar sedikit membesar + bayangannya naik saat diinteraksi.
+- **Rail tablet ikut interaktif.** `LiquidNavigationRail` sekarang bisa di-scrub vertikal, dengan magnifikasi dan long-press yang sama.
+- **Catatan:** backdrop blur asli tetap tidak didukung Compose, jadi efek kaca memakai translusensi + highlight + border + halo. Empat tab dan `testTag` tetap sama, tanpa dependensi baru.
+
+### v2.1 — Navigasi Liquid Glass
+
+- **Navigasi bawah jadi liquid glass.** `ShortNavigationBar` bawaan diganti `LiquidNavigationBar` (`ui/components/LiquidNavigationBar.kt`): bar kaca mengambang (pil translusen, highlight, border tipis, bayangan lembut), tanpa dependensi baru.
+- **Indikator cair.** Pil warna primer meluncur antar tab dengan spring bouncy (overshoot) plus squash & stretch — memanjang saat bergerak, kembali membulat saat tiba. Ikon tab aktif membesar sedikit, tab ditekan mengecil.
+- **Rail tablet ikut liquid.** `NavigationRail` di layar lebar diganti `LiquidNavigationRail` dengan indikator cair vertikal yang sama.
+- **Fungsi tetap sama.** Empat tab (Home, Search, History, Settings) dan `testTag` (`app_navigation_bar`, `nav_<route>`, `rail_<route>`) dipertahankan, jadi alur dan pengujian lama tidak berubah.
+
+### v2.0 — Tema Baru & Bersih-Bersih Repo
+
+- **Tema launcher & komponen UI baru.** Warna, ikon adaptif, dan beberapa komponen tampilan diperbarui.
+- **Firebase dibuang.** Semua dependency Firebase, plugin `google-services`, `google-services.json`, `firestore.rules`, `firestore.test.js`, `firebase.json`, `firebase-blueprint.json`, dan `firebase_applet_config.xml` dihapus. Contact mail sudah lama jalan lewat `mailto:`, jadi tidak ada fitur yang hilang.
+- **Aset AI Studio dibersihkan.** Folder `public/assets/aistudio` (gambar mentah, screenshot, file `.py` sisa generator) dan `metadata.json` dibuang dari repo — tidak dipakai aplikasi.
+- **Build lebih ringan.** APK tidak lagi menyertakan runtime Firebase maupun plugin Google Services, jadi proses build lebih cepat dan ukuran file lebih kecil.
+
+### v1.9 — Galeri &amp; Data Lebih Akurat
+
+- **Skin art yang benar.** Potret skin sekarang dicocokkan dengan skin aslinya. Aang, Katara, Kagura (Summer Festival), Nolan (Spectral Strider), dan Granger (Cosmic Finality / Thunder Ascendant) memakai gambar yang sesuai, bukan potret hero atau splash 16:9 yang ditarik penuh.
+- **Tier &amp; seri dirapikan.** Kolaborasi Avatar: The Last Airbender masuk **Deluxe** dengan seri sendiri. Gaara ikut **Deluxe**. StarLight dan Annual Starlight tampil sebagai pill terpisah, bukan digabung.
+- **Nama skin dari client.** Placeholder seperti `Zilong Skin #14` sekarang diterjemahkan ke nama asli lewat tabel kode skin (2.123 entri), dan baris yang tetap tidak dikenal dibuang — tidak ada lagi entri tanpa nama jelas.
+- **Album profil lengkap.** Album membawa URL resolusi penuh (`_hd.jpg`), jumlah view per foto, likes, tanggal upload, dan penanda berapa slot yang dikirim server (`raw_slots`) — jadi kelihatan kalau akun cuma punya 2 foto dari 4 slot tampilan.
+
+### v1.8 — Contact Mail Tanpa Login, Toggle Tampilan &amp; Afinitas Terkelompok
+
+- Contact mail langsung dari aplikasi tanpa login.
+- Toggle tampil/sembunyi tanggal dibuat, umur akun, dan section Afinitas.
+- Afinitas dikelompokkan per kategori dengan skor intimasi dan showcase.
+
+### v1.7 — Rebrand &amp; Google Pixel Style
+
+- Nama aplikasi menjadi **MLFinder**, `applicationId` `com.kyuurzy.dev`.
+- UI dirombak ke gaya Google Pixel dengan Material 3 Expressive.
+
+## ❓ Need Help or Have Questions?
+
+Ada bug, crash, atau permintaan fitur? Buka issue di repo ini.
+
+[![Issues](https://img.shields.io/badge/GitHub-Issues-6366f1?style=for-the-badge&logo=github&logoColor=white)](https://github.com/kiuur/MLFinder/issues/new)
+
+---
+
+## 🛠️ Build
+
+Butuh **JDK 21** dan **Android SDK 37** (platform + build-tools).
+
+```bash
+git clone https://github.com/kiuur/MLFinder.git
+cd MLFinder
+
+# debug
+./gradlew :app:assembleDebug
+```
+
+APK debug ada di `app/build/outputs/apk/debug/`.
+
+Workflow [`build-apk.yml`](.github/workflows/build-apk.yml) otomatis jalan tiap push ke `main`: generate debug keystore, build `assembleDebug`, lalu upload artifact `MLFinder-debug-apk`.
+
+### ✨ Project Contributors
+<a href="https://github.com/kiuur/MLFinder/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=kiuur/MLFinder&columns=6" />
+</a>
+
+### 🧑‍💻 Credits
+<table>
+  <thead>
+    <tr>
+      <th align="left">Nama</th>
+      <th align="left">Peran</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><a href="https://github.com/kiuur">kyuurzy</a></td><td>Developer</td></tr>
+    <tr><td><b>S</b></td><td>my bini</td></tr>
+    <tr><td><a href="https://github.com/sanzydev">sanzy</a></td><td>Contributor</td></tr>
+    <tr><td><a href="https://github.com/Daff404">Daff404</a></td><td>Contributor</td></tr>
+    <tr><td><a href="https://caliphcloud.web.id/">CaliphCloud</a></td><td>Cloud</td></tr>
+    <tr><td><a href="https://github.com/weirdsync">weirdsync</a></td><td>Pemburu Burassa</td></tr>
+  </tbody>
+</table>
+
+---
+
+### Open-Source Acknowledgments
+
+`MLFinder` berdiri di atas kerja proyek open-source ini:
+
+- [Jetpack Compose](https://developer.android.com/jetpack/compose) &amp; [Material 3 Expressive](https://m3.material.io/) untuk seluruh UI.
+- [Coil](https://github.com/coil-kt/coil) untuk pemuatan gambar skin.
+- [Retrofit](https://github.com/square/retrofit) + [OkHttp](https://github.com/square/okhttp) + [Moshi](https://github.com/square/moshi) untuk networking dan parsing data.
+- [Room](https://developer.android.com/jetpack/androidx/releases/room) dan [DataStore](https://developer.android.com/topic/libraries/architecture/datastore) untuk penyimpanan lokal.
+- [Lottie](https://github.com/airbnb/lottie-android) untuk animasi.
+- Kontributor, tester, dan siapa pun yang melaporkan skin yang gambarnya salah.
+
+---
+
+## ⚖️ Legal Disclaimer
+
+`MLFinder` adalah aplikasi pihak ketiga yang independen.
+
+- Tidak berafiliasi dengan Moonton, publisher, atau pengembang Mobile Legends: Bang Bang.
+- Tidak melakukan bypass proteksi teknis apa pun.
+- Data yang ditampilkan hanya data profil publik dari akun yang dicek.
+- Dukung developer aslinya: beli item dari kanal resmi kalau memang menginginkannya.
+
+## ⚖️ Copyright &amp; Trademark Notice
+
+Source code `MLFinder` dibuat oleh kyuurzy dan kontributor proyek ini.
+
+Nama **MLFinder**, logo, ikon aplikasi, dan branding resmi proyek **tidak** ikut dalam lisensi kode. Fork boleh jalan, tapi **tidak boleh** mengaku sebagai rilis resmi `MLFinder` atau menyiratkan endorsement dari maintainer.
+
+Semua merek, nama hero, skin, dan aset visual Mobile Legends: Bang Bang adalah milik Moonton. Penggunaan di aplikasi ini murni untuk identifikasi dan informasi.
+
+---
