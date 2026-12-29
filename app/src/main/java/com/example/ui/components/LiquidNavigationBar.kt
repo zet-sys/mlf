@@ -200,7 +200,7 @@ fun LiquidNavigationBar(
             val maxWidthPx = with(density) { maxWidth.toPx() }
             val indicatorWidth = itemWidth - 16.dp
             val indicatorWidthPx = with(density) { indicatorWidth.toPx() }
-            val selectedOffset = selectedIndex * itemWidth + 8.dp
+            val selectedOffset = itemWidth * selectedIndex + 8.dp
 
             // Target indikator: mengikuti jari saat drag, membal ke tab saat lepas.
             val dragTargetOffset = dragX?.let { x ->
@@ -544,7 +544,7 @@ fun LiquidNavigationRail(
             val maxHeightPx = with(density) { maxHeight.toPx() }
             val indicatorHeight = itemHeight - 16.dp
             val indicatorHeightPx = with(density) { indicatorHeight.toPx() }
-            val selectedOffset = selectedIndex * itemHeight + 8.dp
+            val selectedOffset = itemHeight * selectedIndex + 8.dp
 
             val dragTargetOffset = dragY?.let { y ->
                 (y - indicatorHeightPx / 2f)
