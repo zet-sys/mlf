@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.LocalNavSpace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -240,7 +241,7 @@ fun SkinsScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp + LocalNavSpace.current),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {

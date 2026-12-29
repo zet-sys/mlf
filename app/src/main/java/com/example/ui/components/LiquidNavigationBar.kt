@@ -1,5 +1,13 @@
 package com.example.ui.components
 
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -162,6 +170,7 @@ private fun liquidHighlightBrush(): Brush = Brush.radialGradient(
 @Composable
 fun LiquidNavigationBar(
     items: List<LiquidNavItem>,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier,
 ) {
     val selectedIndex = items.indexOfFirst { it.selected }.coerceAtLeast(0)
@@ -171,6 +180,9 @@ fun LiquidNavigationBar(
     val pressed = touchX != null
     val ink = MaterialTheme.colorScheme.onSurface
     val pill = RoundedCornerShape(50)
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val tabsBackdrop = rememberLayerBackdrop()
+    val press by animateFloatAsState(if (pressed) 1f else 0f, floatSpring, label = "lens_press")
 
     BoxWithConstraints(
         modifier = modifier
@@ -191,40 +203,37 @@ fun LiquidNavigationBar(
         val lensWidth by animateDpAsState(if (pressed) itemWidth + 14.dp else itemWidth - 8.dp, liquidSpring, label = "lens_w")
         val lensHeight by animateDpAsState(if (pressed) 88.dp else 62.dp, liquidSpring, label = "lens_h")
 
-        // Badan kaca gelap dengan garis tepi tipis.
+        // Badan bar: konten di belakangnya di-blur dan dibiaskan.
         Box(
             Modifier
                 .fillMaxSize()
-                .shadow(12.dp, pill)
-                .clip(pill)
-                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f))
-                .border(1.dp, Brush.verticalGradient(listOf(ink.copy(alpha = 0.30f), ink.copy(alpha = 0.08f), ink.copy(alpha = 0.22f))), pill),
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { pill },
+                    effects = {
+                        vibrancy()
+                        blur(8.dp.toPx())
+                        lens(24.dp.toPx(), 24.dp.toPx())
+                    },
+                    onDrawSurface = { drawRect(surface.copy(alpha = 0.55f)) },
+                ),
         )
 
-        // Indikator: pil redup saat diam, lensa bening yang menonjol saat ditekan.
+        // Pil redup saat diam.
         Box(
             Modifier
                 .align(Alignment.CenterStart)
                 .offset { IntOffset((lensCenter - lensWidth / 2).roundToPx(), 0) }
                 .requiredSize(lensWidth, lensHeight)
+                .graphicsLayer { alpha = (1f - press).coerceIn(0f, 1f) }
                 .clip(pill)
-                .background(ink.copy(alpha = if (pressed) 0.07f else 0.11f))
-                .border(
-                    width = if (pressed) 1.5.dp else 0.5.dp,
-                    brush = Brush.linearGradient(
-                        listOf(
-                            ink.copy(alpha = if (pressed) 0.75f else 0.14f),
-                            ink.copy(alpha = 0.06f),
-                            ink.copy(alpha = if (pressed) 0.55f else 0.10f),
-                        ),
-                    ),
-                    shape = pill,
-                ),
+                .background(ink.copy(alpha = 0.11f)),
         )
 
         Row(
             Modifier
                 .fillMaxSize()
+                .layerBackdrop(tabsBackdrop)
                 .pointerInput(items.size) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
@@ -285,8 +294,29 @@ fun LiquidNavigationBar(
                 }
             }
         }
+
+        // Lensa kaca saat ditekan/digeser: membiaskan konten dan ikon di bawahnya.
+        if (press > 0.01f) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .offset { IntOffset((lensCenter - lensWidth / 2).roundToPx(), 0) }
+                    .requiredSize(lensWidth, lensHeight)
+                    .graphicsLayer { alpha = press.coerceIn(0f, 1f) }
+                    .drawBackdrop(
+                        backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+                        shape = { pill },
+                        effects = {
+                            lens(14.dp.toPx() * press, 22.dp.toPx() * press, depthEffect = true, chromaticAberration = true)
+                        },
+                        onDrawSurface = { drawRect(surface.copy(alpha = 0.18f)) },
+                    ),
+            )
+        }
     }
 }
+
+
 
 @Composable
 private fun LiquidNavItemContent(

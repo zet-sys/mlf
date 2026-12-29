@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.LocalNavSpace
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -159,7 +160,7 @@ fun HistoryScreen(
                 val favCount = remember(items) { items.count { it.isFavorite } }
                 val skinSum = remember(items) { items.sumOf { it.skinsTotal } }
                 LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalNavSpace.current),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {

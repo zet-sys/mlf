@@ -1,5 +1,7 @@
 package com.example
 
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -310,6 +312,12 @@ private fun MlFinderApp(
         val useRail = maxWidth >= 680.dp
         val showBottomBar = !useRail && showNavChrome
 
+        val pageColor = MaterialTheme.colorScheme.background
+        val navBackdrop = rememberLayerBackdrop {
+            drawRect(pageColor)
+            drawContent()
+        }
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.navigationBars,
@@ -330,6 +338,7 @@ private fun MlFinderApp(
                         }
                         LiquidNavigationBar(
                             items = liquidNavItems(currentTab, viewModel::selectTab),
+                            backdrop = navBackdrop,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
                         )
                     }
@@ -351,10 +360,13 @@ private fun MlFinderApp(
             val barPadding = PaddingValues(
                 bottom = if (showBottomBar) innerPadding.calculateBottomPadding() else 0.dp,
             )
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.example.ui.components.LocalNavSpace provides barPadding.calculateBottomPadding(),
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(barPadding)
+                    .layerBackdrop(navBackdrop)
                     .consumeWindowInsets(barPadding),
             ) {
                 if (useRail && showNavChrome) {
@@ -545,6 +557,7 @@ private fun MlFinderApp(
                         }
                     }
                 }
+            }
             }
         }
     }

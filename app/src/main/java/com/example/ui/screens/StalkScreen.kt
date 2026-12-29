@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.LocalNavSpace
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -260,7 +261,7 @@ fun StalkScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp + LocalNavSpace.current),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
@@ -409,8 +410,8 @@ private fun HomeWelcomeSection(
     val heroSlides = remember {
         listOf(
             HeroSlide(R.drawable.img_home_banner, "Banner ZyeGram Tools", Alignment.Center, "ZYEGRAM"),
-            HeroSlide(R.drawable.img_home_slide_manga, "Raja Iblis", BiasAlignment(0f, -0.30f), "RAJA IBLIS"),
-            HeroSlide(R.drawable.img_home_slide_reze, "Reze", BiasAlignment(0f, -0.22f), "REZE"),
+            HeroSlide(R.drawable.img_home_slide_manga, "ZyeGram Tools", Alignment.Center, "TOOLS"),
+            HeroSlide(R.drawable.img_home_slide_reze, "ZyeGram Tools", Alignment.Center, "SUPPORT"),
         )
     }
 
@@ -711,11 +712,11 @@ private fun HomeWelcomeSection(
 
             val posters = remember {
                 listOf(
-                    Triple(R.drawable.img_gallery_ryo_yamada, "Ryo Yamada", Alignment.TopCenter),
-                    Triple(R.drawable.img_gallery_kaoruko_waguri, "Kaoruko Waguri", Alignment.Center),
-                    Triple(R.drawable.img_gallery_hu_tao, "Hu Tao", Alignment.TopCenter),
-                    Triple(R.drawable.img_gallery_nico, "Nico", Alignment.TopCenter),
-                    Triple(R.drawable.img_home_slide_reze, "Reze", BiasAlignment(0f, -0.20f)),
+                    Triple(R.drawable.img_gallery_ryo_yamada, "Yuki Suou", Alignment.TopCenter),
+                    Triple(R.drawable.img_gallery_kaoruko_waguri, "Yuki Suou", Alignment.TopCenter),
+                    Triple(R.drawable.img_gallery_hu_tao, "Yuki Suou", Alignment.TopCenter),
+                    Triple(R.drawable.img_gallery_nico, "Yuki Suou", Alignment.TopCenter),
+                    Triple(R.drawable.img_gallery_yuki5, "Yuki Suou", Alignment.TopCenter),
                 )
             }
             val startIndex = remember(posters.size) {

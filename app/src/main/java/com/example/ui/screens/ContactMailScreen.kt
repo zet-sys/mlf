@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.LocalNavSpace
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -120,7 +121,7 @@ fun ContactMailScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .testTag("contact_mail_content"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + LocalNavSpace.current),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             // Destination email card
