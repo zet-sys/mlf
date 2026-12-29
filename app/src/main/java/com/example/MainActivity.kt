@@ -1,5 +1,12 @@
 package com.example
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import android.Manifest
@@ -100,7 +107,7 @@ private data class NavDestination(
 
 private val appDestinations = listOf(
     NavDestination(AppTab.HOME, R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home),
-    NavDestination(AppTab.SEARCH, R.string.nav_search, Icons.Rounded.Search, Icons.Outlined.Search),
+    NavDestination(AppTab.SEARCH, R.string.nav_search, Icons.Rounded.Apps, Icons.Outlined.Apps),
     NavDestination(AppTab.HISTORY, R.string.nav_history, Icons.Rounded.History, Icons.Outlined.History),
     NavDestination(AppTab.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
 )
@@ -318,6 +325,17 @@ private fun MlFinderApp(
             drawContent()
         }
 
+        var navCompact by remember { mutableStateOf(false) }
+        LaunchedEffect(currentTab, subScreen) { navCompact = false }
+        val navScroll = remember {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y < -4f) navCompact = true else if (available.y > 4f) navCompact = false
+                    return Offset.Zero
+                }
+            }
+        }
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.navigationBars,
@@ -325,7 +343,7 @@ private fun MlFinderApp(
             // selebar layar) — lihat LiquidNavigationBar.kt.
             bottomBar = {
                 if (showBottomBar) {
-                    Column {
+                    Column(Modifier.navigationBarsPadding()) {
                         AnimatedVisibility(visible = showMiniBar) {
                             miniBarProfile?.let { profile ->
                                 ActiveProfileMiniBar(
@@ -339,6 +357,7 @@ private fun MlFinderApp(
                         LiquidNavigationBar(
                             items = liquidNavItems(currentTab, viewModel::selectTab),
                             backdrop = navBackdrop,
+                            compact = navCompact,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
                         )
                     }
@@ -367,6 +386,7 @@ private fun MlFinderApp(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(navBackdrop)
+                    .nestedScroll(navScroll)
                     .consumeWindowInsets(barPadding),
             ) {
                 if (useRail && showNavChrome) {
@@ -456,9 +476,13 @@ private fun MlFinderApp(
                                     onToggleFavorite = { uid, zone ->
                                         viewModel.toggleFavorite(uid, zone, currentFavorite)
                                     },
-                                    onGoToSearch = { viewModel.selectTab(AppTab.SEARCH) },
+                                    onGoToSearch = {
+                                        com.example.ui.screens.ToolsNav.open = "search"
+                                        viewModel.selectTab(AppTab.SEARCH)
+                                    },
                                     onSearchQueryChipClick = { query ->
                                         requestNotificationPermissionIfNeeded()
+                                        com.example.ui.screens.ToolsNav.open = "search"
                                         viewModel.searchFromHistoryChip(query)
                                     },
                                     onRemoveSearchQuery = viewModel::removeRecentSearchQuery,
@@ -471,7 +495,8 @@ private fun MlFinderApp(
                                     onShowToast = showToast,
                                 )
 
-                                AppTab.SEARCH -> SearchScreen(
+                                AppTab.SEARCH -> com.example.ui.screens.ToolsScreen {
+                                    SearchScreen(
                                     query = searchQuery,
                                     zoneInput = searchZoneInput,
                                     currentPage = searchPage,
@@ -492,11 +517,13 @@ private fun MlFinderApp(
                                     },
                                     onRecentQueryClick = { query ->
                                         requestNotificationPermissionIfNeeded()
+                                        com.example.ui.screens.ToolsNav.open = "search"
                                         viewModel.searchFromHistoryChip(query)
                                     },
                                     onRemoveRecentQuery = viewModel::removeRecentSearchQuery,
                                     onClearRecentQueries = viewModel::clearRecentSearchQueries,
                                 )
+                                }
 
                                 AppTab.HISTORY -> HistoryScreen(
                                     items = filteredHistory,
@@ -509,7 +536,10 @@ private fun MlFinderApp(
                                     },
                                     onDeleteEntry = viewModel::deleteHistory,
                                     onClearAll = viewModel::clearAllHistory,
-                                    onGoToSearch = { viewModel.selectTab(AppTab.SEARCH) },
+                                    onGoToSearch = {
+                                        com.example.ui.screens.ToolsNav.open = "search"
+                                        viewModel.selectTab(AppTab.SEARCH)
+                                    },
                                 )
 
                                 AppTab.SETTINGS -> SettingsScreen(
@@ -577,6 +607,9 @@ private fun liquidNavItems(
         unselectedIcon = dest.unselectedIcon,
         selected = currentTab == dest.tab,
         testTag = if (rail) "rail_${dest.tab.route}" else "nav_${dest.tab.route}",
-        onClick = { onSelectTab(dest.tab) },
+        onClick = {
+            if (dest.tab == AppTab.SEARCH) com.example.ui.screens.ToolsNav.open = null
+            onSelectTab(dest.tab)
+        },
     )
 }

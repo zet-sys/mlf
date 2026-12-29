@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
@@ -145,7 +150,7 @@ private fun liquidGlassBrush(): Brush {
     return Brush.verticalGradient(
         listOf(
             Color.White.copy(alpha = 0.32f),
-            surface.copy(alpha = 0.55f),
+            surface.copy(alpha = 0.34f),
             surface.copy(alpha = 0.80f),
         ),
     )
@@ -172,6 +177,7 @@ fun LiquidNavigationBar(
     items: List<LiquidNavItem>,
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val selectedIndex = items.indexOfFirst { it.selected }.coerceAtLeast(0)
     val haptic = LocalHapticFeedback.current
@@ -180,6 +186,9 @@ fun LiquidNavigationBar(
     val pressed = touchX != null
     val ink = MaterialTheme.colorScheme.onSurface
     val pill = RoundedCornerShape(50)
+    // Mengecil saat digulir ke bawah, kembali saat digulir ke atas.
+    val barHeight by animateDpAsState(if (compact) 52.dp else 72.dp, liquidSpring, label = "bar_h")
+    val sidePad by animateDpAsState(if (compact) 44.dp else 4.dp, liquidSpring, label = "bar_pad")
     val surface = MaterialTheme.colorScheme.surfaceContainer
     val tabsBackdrop = rememberLayerBackdrop()
     val press by animateFloatAsState(if (pressed) 1f else 0f, floatSpring, label = "lens_press")
@@ -187,8 +196,8 @@ fun LiquidNavigationBar(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-            .height(72.dp)
+            .padding(horizontal = sidePad.coerceAtLeast(0.dp))
+            .height(barHeight)
             .testTag("app_navigation_bar"),
     ) {
         val density = LocalDensity.current
@@ -196,24 +205,27 @@ fun LiquidNavigationBar(
         val itemWidthPx = with(density) { itemWidth.toPx() }
         val hovered = touchX?.let { (it / itemWidthPx).toInt().coerceIn(0, items.lastIndex) } ?: selectedIndex
 
+        val itemPx by rememberUpdatedState(itemWidthPx)
+
         // Lensa mengikuti jari; saat dilepas membal ke tab terpilih.
         val center = touchX?.let { with(density) { it.toDp() }.coerceIn(itemWidth / 2, maxWidth - itemWidth / 2) }
             ?: (itemWidth * selectedIndex + itemWidth / 2)
         val lensCenter by animateDpAsState(center, liquidSpring, label = "lens_x")
-        val lensWidth by animateDpAsState(if (pressed) itemWidth + 14.dp else itemWidth - 8.dp, liquidSpring, label = "lens_w")
-        val lensHeight by animateDpAsState(if (pressed) 88.dp else 62.dp, liquidSpring, label = "lens_h")
+        val lensWidth by animateDpAsState(if (pressed) itemWidth + 22.dp else itemWidth - 8.dp, liquidSpring, label = "lens_w")
+        val lensHeight by animateDpAsState(if (pressed) 94.dp else barHeight - 10.dp, liquidSpring, label = "lens_h")
 
         // Badan bar: konten di belakangnya di-blur dan dibiaskan.
         Box(
             Modifier
                 .fillMaxSize()
+                .glassShine(0.75f)
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { pill },
                     effects = {
                         vibrancy()
-                        blur(8.dp.toPx())
-                        lens(24.dp.toPx(), 24.dp.toPx())
+                        blur(3.dp.toPx())
+                        lens(24.dp.toPx(), 48.dp.toPx(), depthEffect = true, chromaticAberration = true)
                     },
                     onDrawSurface = { drawRect(surface.copy(alpha = 0.55f)) },
                 ),
@@ -226,8 +238,9 @@ fun LiquidNavigationBar(
                 .offset { IntOffset((lensCenter - lensWidth / 2).roundToPx(), 0) }
                 .requiredSize(lensWidth, lensHeight)
                 .graphicsLayer { alpha = (1f - press).coerceIn(0f, 1f) }
+                .glassShine(0.55f)
                 .clip(pill)
-                .background(ink.copy(alpha = 0.11f)),
+                .background(ink.copy(alpha = 0.13f)),
         )
 
         Row(
@@ -253,7 +266,7 @@ fun LiquidNavigationBar(
                                 change.consume()
                             }
                             if (!cancelled) {
-                                val index = (x / itemWidthPx).toInt().coerceIn(0, current.lastIndex)
+                                val index = (x / itemPx).toInt().coerceIn(0, current.lastIndex)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 current[index].onClick()
                             }
@@ -290,7 +303,9 @@ fun LiquidNavigationBar(
                         tint = color,
                         modifier = Modifier.size(26.dp),
                     )
-                    Text(text = item.label, color = color, maxLines = 1, softWrap = false, fontSize = 11.sp)
+                    if (barHeight > 62.dp) {
+                        Text(text = item.label, color = color, maxLines = 1, softWrap = false, fontSize = 11.sp)
+                    }
                 }
             }
         }
@@ -303,13 +318,14 @@ fun LiquidNavigationBar(
                     .offset { IntOffset((lensCenter - lensWidth / 2).roundToPx(), 0) }
                     .requiredSize(lensWidth, lensHeight)
                     .graphicsLayer { alpha = press.coerceIn(0f, 1f) }
+                    .glassShine(1f)
                     .drawBackdrop(
                         backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
                         shape = { pill },
                         effects = {
-                            lens(14.dp.toPx() * press, 22.dp.toPx() * press, depthEffect = true, chromaticAberration = true)
+                            lens(22.dp.toPx() * press, 40.dp.toPx() * press, depthEffect = true, chromaticAberration = true)
                         },
-                        onDrawSurface = { drawRect(surface.copy(alpha = 0.18f)) },
+                        onDrawSurface = { drawRect(Color.White.copy(alpha = 0.05f)) },
                     ),
             )
         }
@@ -559,4 +575,35 @@ fun LiquidNavigationRail(
             }
         }
     }
+}
+
+/** Kilau kaca: pantulan di tepi (kiri atas & kanan bawah) dan cahaya tipis di bagian atas. */
+private fun Modifier.glassShine(strength: Float): Modifier = drawWithContent {
+    drawContent()
+    fun rim(width: Float, alpha: Float) {
+        val half = width / 2f
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                0f to Color.White.copy(alpha = alpha),
+                0.3f to Color.White.copy(alpha = alpha * 0.12f),
+                0.7f to Color.White.copy(alpha = alpha * 0.08f),
+                1f to Color.White.copy(alpha = alpha * 0.8f),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height),
+            ),
+            topLeft = Offset(half, half),
+            size = Size(size.width - width, size.height - width),
+            cornerRadius = CornerRadius((size.height - width) / 2f),
+            style = Stroke(width),
+        )
+    }
+    rim(7.dp.toPx(), 0.16f * strength) // pendar lembut
+    rim(1.4.dp.toPx(), 0.95f * strength) // garis kilau tajam
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.14f * strength),
+            0.5f to Color.Transparent,
+        ),
+        cornerRadius = CornerRadius(size.height / 2f),
+    )
 }
