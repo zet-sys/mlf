@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -35,17 +36,29 @@ import org.json.JSONObject
 /** Tool yang sedang terbuka; null = menu utama Tools. */
 object ToolsNav {
     var open by mutableStateOf<String?>(null)
+    var category by mutableStateOf(0)
 }
 
-private data class Tool(val id: String, val title: String, val desc: String, val icon: ImageVector)
+private data class Tool(val id: String, val category: String, val title: String, val desc: String, val icon: ImageVector)
+
+private val categories = listOf("Mobile Legends", "Downloader", "Alight Motion", "Lainnya")
 
 private val tools = listOf(
-    Tool("search", "Cek Pemain & Skin", "Cari nickname dan lihat koleksi skin MLBB", Icons.Rounded.Search),
-    Tool("tiktok", "TikTok Downloader", "Unduh video tanpa watermark atau audionya", Icons.Rounded.Download),
-    Tool("winrate", "Kalkulator Win Rate", "Hitung win streak untuk mencapai target WR", Icons.Rounded.Calculate),
-    Tool("nick", "Nama Keren", "Ubah nickname jadi gaya unik", Icons.Rounded.TextFields),
-    Tool("pass", "Generator Password", "Buat password acak yang kuat", Icons.Rounded.Password),
+    Tool("search", "Mobile Legends", "Cek Pemain & Skin", "Cari nickname dan lihat koleksi skin MLBB", Icons.Rounded.Search),
+    Tool("winrate", "Mobile Legends", "Kalkulator Win Rate", "Hitung win streak untuk mencapai target WR", Icons.Rounded.Calculate),
+    Tool("nick", "Mobile Legends", "Nama Keren", "Ubah nickname jadi gaya unik", Icons.Rounded.TextFields),
+    Tool("tiktok", "Downloader", "TikTok Downloader", "Unduh video tanpa watermark atau audionya", Icons.Rounded.Download),
+    Tool("am", "Alight Motion", "Edit Preset", "Impor link / XML preset, ganti foto, teks, lagu, lalu export", Icons.Rounded.Movie),
+    Tool("pass", "Lainnya", "Generator Password", "Buat password acak yang kuat", Icons.Rounded.Password),
 )
+
+private fun openPresetEditor(context: Context) {
+    if (Build.VERSION.SDK_INT < 26 || "arm64-v8a" !in Build.SUPPORTED_ABIS) {
+        Toast.makeText(context, "Butuh HP 64-bit dengan Android 8 ke atas", Toast.LENGTH_LONG).show()
+        return
+    }
+    context.startActivity(Intent(context, com.amstudio.app.MainActivity::class.java))
+}
 
 @Composable
 fun ToolsScreen(searchContent: @Composable () -> Unit) {
@@ -55,6 +68,7 @@ fun ToolsScreen(searchContent: @Composable () -> Unit) {
         searchContent()
         return
     }
+    val context = LocalContext.current
     Column(
         Modifier
             .fillMaxSize()
@@ -78,23 +92,43 @@ fun ToolsScreen(searchContent: @Composable () -> Unit) {
             "winrate" -> WinRateTool()
             "nick" -> NickTool()
             "pass" -> PasswordTool()
-            else -> tools.forEach { tool ->
-                Card(onClick = { ToolsNav.open = tool.id }, shape = MaterialTheme.shapes.extraLarge) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Icon(tool.icon, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
-                        Column {
-                            Text(tool.title, style = MaterialTheme.typography.titleMedium)
-                            Text(tool.desc, style = MaterialTheme.typography.bodySmall)
-                        }
+            else -> {
+                ScrollableTabRow(
+                    selectedTabIndex = ToolsNav.category,
+                    edgePadding = 0.dp,
+                    containerColor = MaterialTheme.colorScheme.background,
+                ) {
+                    categories.forEachIndexed { index, name ->
+                        Tab(
+                            selected = ToolsNav.category == index,
+                            onClick = { ToolsNav.category = index },
+                            text = { Text(name) },
+                        )
                     }
+                }
+                tools.filter { it.category == categories[ToolsNav.category] }.forEach { tool ->
+                    ToolCard(tool) { if (tool.id == "am") openPresetEditor(context) else ToolsNav.open = tool.id }
                 }
             }
         }
         Spacer(Modifier.height(LocalNavSpace.current))
+    }
+}
+
+@Composable
+private fun ToolCard(tool: Tool, onClick: () -> Unit) {
+    Card(onClick = onClick, shape = MaterialTheme.shapes.extraLarge) {
+        Row(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(tool.icon, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+            Column {
+                Text(tool.title, style = MaterialTheme.typography.titleMedium)
+                Text(tool.desc, style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
 

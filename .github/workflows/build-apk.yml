@@ -41,6 +41,13 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Download engine Alight Motion (AbsentMotion, Apache-2.0)
+        run: |
+          curl -fsSL -o /tmp/am.apk https://github.com/Comett1225/AbsentMotion/releases/download/v5.7.0/AbsentMotion-5.7.0-compatible.apk
+          echo "4ca9348aed18565d810f081e1db68e5b02fd70a781c40df0ae4a113f0969cae4  /tmp/am.apk" | sha256sum -c -
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          unzip -p /tmp/am.apk lib/arm64-v8a/libamengine.so > app/src/main/jniLibs/arm64-v8a/libamengine.so
+
       - name: Build debug APK
         run: |
           chmod +x gradlew

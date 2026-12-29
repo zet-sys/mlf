@@ -38,6 +38,12 @@
             </intent-filter>
         </activity-alias>
 
+        <activity
+            android:name="com.amstudio.app.MainActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AMPresetStudio"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".service.BackgroundSyncService"
             android:exported="false"

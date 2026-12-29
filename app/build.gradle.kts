@@ -58,6 +58,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    viewBinding = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -71,6 +72,10 @@ android {
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation("io.github.kyant0:backdrop:1.0.6")
+  // Editor preset Alight Motion
+  implementation("androidx.appcompat:appcompat:1.7.0")
+  implementation("com.google.android.material:material:1.12.0")
+  implementation("androidx.recyclerview:recyclerview:1.3.2")
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)

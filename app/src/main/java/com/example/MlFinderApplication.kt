@@ -42,6 +42,7 @@ class MlFinderApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        com.amstudio.app.CrashGuard.install(this)
         BackgroundSyncService.ensureChannel(this)
 
         val db = AppDatabase.getInstance(this)
