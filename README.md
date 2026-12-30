@@ -342,3 +342,20 @@ Nama **MLFinder**, logo, ikon aplikasi, dan branding resmi proyek **tidak** ikut
 Semua merek, nama hero, skin, dan aset visual Mobile Legends: Bang Bang adalah milik Moonton. Penggunaan di aplikasi ini murni untuk identifikasi dan informasi.
 
 ---
+
+## Nokos (v2.4)
+
+Tab **Nokos** di navbar (menggantikan Camera) — nomor virtual + OTP via
+Zenex Core API, langsung dari aplikasi (tanpa perantara bot/server).
+
+- `ui/screens/NokosScreen.kt` — layar Nokos: Ambil Nomor (aplikasi
+  terpopuler dari `/v1/active-ranges`), Range Online, Nomor China (86),
+  Custom Range (`4473845XXX`), Nomor Saya, pantau SMS otomatis tiap 5 detik
+  selama layar terbuka, tombol salin nomor/kode. Jatah lokal 5 nomor/hari
+  per HP, dan SMS lama pemilik nomor sebelumnya tidak ikut tampil.
+- Kunci akses Zenex disimpan langsung di kode (`NokosConfig.kt` +
+  `NokosScreen.kt`), dipecah jadi beberapa potong di beberapa tempat dan
+  dirakit saat dipakai, supaya tidak langsung ketahuan kalau dibaca sekilas.
+  Ini penyamaran saja, bukan pengamanan penuh: siapa pun yang membongkar
+  APK tetap bisa menemukannya. Jangan bagikan APK ini ke sembarang orang
+  kalau tidak mau jatah saldonya dipakai orang lain.
