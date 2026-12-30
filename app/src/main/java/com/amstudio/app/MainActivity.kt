@@ -300,7 +300,11 @@ class MainActivity : AppCompatActivity() {
             mediaPlayer?.release()
             mediaPlayer = null
         }
-        val file = binding.previewView.mediaRepo.audioFile ?: return
+        val file = binding.previewView.mediaRepo.audioFile
+        if (file == null) {
+            toast("Preset ini tidak membawa lagu. Tambahkan lewat Import > Pilih Lagu / Audio")
+            return
+        }
         if (!file.exists()) return
         runCatching {
             mediaPlayer = MediaPlayer().apply {
@@ -643,27 +647,38 @@ class MainActivity : AppCompatActivity() {
 
     private fun showExportMenu() {
         val active = scene ?: return
-        val options = arrayOf(
-            "Video MP4 · 1080p 60fps",
-            "Video MP4 · 720p 60fps",
-            "Video MP4 · 1080p 30fps",
-            "Simpan XML Modifikasi",
-        )
+        val sizes = listOf(50, 144, 240, 360, 480, 540, 720, 1080)
+        val rates = listOf(15, 24, 30, 50, 60)
+        fun spinner(items: List<String>, selected: Int) = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, items)
+            setSelection(selected)
+            minimumHeight = 130
+        }
+        val sizeSpinner = spinner(sizes.map { "${it}p" }, sizes.lastIndex)
+        val fpsSpinner = spinner(rates.map { "$it fps" }, 2)
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(56, 24, 56, 0)
+            addView(TextView(context).apply { text = "Resolusi" })
+            addView(sizeSpinner)
+            addView(TextView(context).apply { text = "Frame rate" })
+            addView(fpsSpinner)
+        }
         MaterialAlertDialogBuilder(this)
-            .setTitle("Export Native")
-            .setItems(options) { _, which ->
-                if (which == 3) {
-                    saveXmlDoc.launch("${active.title.replace(Regex("[^A-Za-z0-9_-]"), "_")}.xml")
-                    return@setItems
-                }
-                val isPortrait = active.height >= active.width
-                val (w, h, fps) = when (which) {
-                    0 -> if (isPortrait) Triple(1080, 1920, 60) else Triple(1920, 1080, 60)
-                    1 -> if (isPortrait) Triple(720, 1280, 60) else Triple(1280, 720, 60)
-                    else -> if (isPortrait) Triple(1080, 1920, 30) else Triple(1920, 1080, 30)
-                }
-                startExport(active, w, h, fps)
+            .setTitle("Export Video")
+            .setView(content)
+            .setPositiveButton("Export") { _, _ ->
+                // angka "p" = sisi terpendek, sisi panjang mengikuti rasio preset
+                val short = sizes[sizeSpinner.selectedItemPosition]
+                val w = active.width.toDouble().coerceAtLeast(1.0)
+                val h = active.height.toDouble().coerceAtLeast(1.0)
+                val scale = short / minOf(w, h)
+                startExport(active, (w * scale).toInt(), (h * scale).toInt(), rates[fpsSpinner.selectedItemPosition])
             }
+            .setNeutralButton("Simpan XML") { _, _ ->
+                saveXmlDoc.launch("${active.title.replace(Regex("[^A-Za-z0-9_-]"), "_")}.xml")
+            }
+            .setNegativeButton("Batal", null)
             .show()
     }
 

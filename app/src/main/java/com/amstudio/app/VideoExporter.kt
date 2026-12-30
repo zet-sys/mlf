@@ -31,13 +31,9 @@ object VideoExporter {
         fps: Int,
         onProgress: (Float) -> Unit,
     ): ExportResult {
-        val w = max(16, (reqWidth / 16) * 16)
-        val h = max(16, (reqHeight / 16) * 16)
-        val bitrate = if (fps >= 60) {
-            if (w * h >= 1000 * 1000) 14_000_000 else 8_500_000
-        } else {
-            if (w * h >= 1000 * 1000) 9_000_000 else 5_500_000
-        }
+        val w = max(16, (reqWidth / 2) * 2)
+        val h = max(16, (reqHeight / 2) * 2)
+        val bitrate = (w.toLong() * h * fps * 11 / 100).coerceIn(150_000L, 16_000_000L).toInt()
         val tempFile = File(context.cacheDir, "export_${System.currentTimeMillis()}.mp4")
         val primaryFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)

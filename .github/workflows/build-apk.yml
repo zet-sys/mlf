@@ -48,6 +48,30 @@ jobs:
           mkdir -p app/src/main/jniLibs/arm64-v8a
           unzip -p /tmp/am.apk lib/arm64-v8a/libamengine.so > app/src/main/jniLibs/arm64-v8a/libamengine.so
 
+      - name: Engine 32-bit (opsional)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(for repo in AbsentMotion AbsentMotion-Testing; do
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/Comett1225/$repo/releases?per_page=40" \
+              | jq -r '.[].assets[].browser_download_url | select(endswith("compatible-32bit.apk"))'
+          done | sed -n 1p)
+          test -n "$url"
+          echo "Engine 32-bit: $url"
+          curl -fsSL -o /tmp/am32.apk "$url"
+          unzip -p /tmp/am32.apk lib/armeabi-v7a/libamengine.so > /tmp/engine32.so
+          nm -D app/src/main/jniLibs/arm64-v8a/libamengine.so > /tmp/sym64
+          nm -D /tmp/engine32.so > /tmp/sym32
+          for f in $(grep -oP 'external fun \K\w+' app/src/main/java/app/absentmotion/engine/NativeEngine.kt); do
+            s="NativeEngine_${f//_/_1}"
+            if grep -qw ".*$s" /tmp/sym64 && ! grep -q "$s" /tmp/sym32; then
+              echo "::warning::Engine 32-bit tidak cocok (fungsi $f tidak ada), dilewati"; exit 1
+            fi
+          done
+          mkdir -p app/src/main/jniLibs/armeabi-v7a
+          cp /tmp/engine32.so app/src/main/jniLibs/armeabi-v7a/libamengine.so
+
       - name: Build debug APK
         run: |
           chmod +x gradlew

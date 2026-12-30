@@ -220,7 +220,28 @@ object PresetImporter {
                 }
             }
         }
+        // Tidak ada file lagu: pakai suara dari video / file media lain di dalam paket
+        if (mediaRepo.audioFile == null) {
+            mediaRepo.audioFile = savedFiles.entries
+                .sortedByDescending { mediaRepo.normalizeKey(it.key) == audioKey }
+                .map { it.value }
+                .firstOrNull { hasAudioTrack(it) }
+        }
         return scene
+    }
+
+    private fun hasAudioTrack(file: File): Boolean {
+        val extractor = android.media.MediaExtractor()
+        return try {
+            extractor.setDataSource(file.absolutePath)
+            (0 until extractor.trackCount).any {
+                extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+        } catch (_: Exception) {
+            false
+        } finally {
+            extractor.release()
+        }
     }
 
     fun extractVideoFrame(file: File): Bitmap? {

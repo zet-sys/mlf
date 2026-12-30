@@ -49,15 +49,142 @@ private val tools = listOf(
     Tool("nick", "Mobile Legends", "Nama Keren", "Ubah nickname jadi gaya unik", Icons.Rounded.TextFields),
     Tool("tiktok", "Downloader", "TikTok Downloader", "Unduh video tanpa watermark atau audionya", Icons.Rounded.Download),
     Tool("am", "Alight Motion", "Edit Preset", "Impor link / XML preset, ganti foto, teks, lagu, lalu export", Icons.Rounded.Movie),
+    Tool("finder", "Alight Motion", "Preset Finder", "Cari preset dari link atau judul TikTok", Icons.Rounded.TravelExplore),
     Tool("pass", "Lainnya", "Generator Password", "Buat password acak yang kuat", Icons.Rounded.Password),
 )
 
-private fun openPresetEditor(context: Context) {
-    if (Build.VERSION.SDK_INT < 26 || "arm64-v8a" !in Build.SUPPORTED_ABIS) {
-        Toast.makeText(context, "Butuh HP 64-bit dengan Android 8 ke atas", Toast.LENGTH_LONG).show()
+private fun openPresetEditor(context: Context, link: String? = null) {
+    val engineReady = Build.VERSION.SDK_INT >= 26 && runCatching { System.loadLibrary("amengine") }.isSuccess
+    if (!engineReady) {
+        Toast.makeText(context, "Editor preset belum mendukung HP ini (butuh Android 8+)", Toast.LENGTH_LONG).show()
         return
     }
-    context.startActivity(Intent(context, com.amstudio.app.MainActivity::class.java))
+    val intent = Intent(context, com.amstudio.app.MainActivity::class.java)
+    if (link != null) {
+        intent.setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+    }
+    context.startActivity(intent)
+}
+
+private data class Preset(val url: String, val title: String, val from: String)
+
+private val presetLink = Regex(
+    "(?:https?://)?(?:[\\w-]+\\.)*(?:alightcreative\\.com/am/share|alight\\.link|mediafire\\.com|drive\\.google\\.com)/[^\\s\"'<>]+",
+    RegexOption.IGNORE_CASE,
+)
+
+private suspend fun tikwm(path: String): JSONObject {
+    kotlinx.coroutines.delay(1100) // batas layanan gratis: 1 permintaan per detik
+    return withContext(Dispatchers.IO) {
+        val conn = URL("https://www.tikwm.com/api/$path").openConnection() as HttpURLConnection
+        conn.connectTimeout = 20000
+        conn.readTimeout = 30000
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android)")
+        try {
+            val json = JSONObject(conn.inputStream.bufferedReader().readText())
+            if (json.optInt("code", -1) != 0) error(json.optString("msg", "Gagal mengambil data"))
+            json.optJSONObject("data") ?: JSONObject()
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
+
+private fun links(text: String, from: String, title: String) = presetLink.findAll(text).map {
+    val raw = it.value.trimEnd('.', ',', ')', '!')
+    Preset(if (raw.startsWith("http", true)) raw else "https://$raw", title, from)
+}.toList()
+
+/** Ambil link preset dari caption, komentar, dan balasan satu video. */
+private suspend fun scanVideo(video: String, caption: String, found: (List<Preset>) -> Unit) {
+    val title = caption.take(80).ifBlank { "Preset" }
+    found(links(caption, "caption", title))
+    val url = URLEncoder.encode(video, "UTF-8")
+    val comments = tikwm("comment/list/?url=$url&count=50").optJSONArray("comments") ?: return
+    var replyBudget = 3
+    for (i in 0 until comments.length()) {
+        val comment = comments.getJSONObject(i)
+        val user = "@" + (comment.optJSONObject("user")?.optString("unique_id") ?: "komentar")
+        found(links(comment.optString("text"), user, title))
+        if (comment.optInt("reply_total") > 0 && replyBudget > 0) {
+            replyBudget--
+            val id = comment.optString("id")
+            val videoId = comment.optString("video_id")
+            val replies = runCatching { tikwm("comment/reply/?video_id=$videoId&comment_id=$id&count=20") }
+                .getOrNull()?.optJSONArray("comments") ?: continue
+            for (k in 0 until replies.length()) found(links(replies.getJSONObject(k).optString("text"), "balasan", title))
+        }
+    }
+}
+
+@Composable
+private fun PresetFinder() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val results = remember { mutableStateListOf<Preset>() }
+    val found: (List<Preset>) -> Unit = { list ->
+        list.forEach { preset -> if (results.none { it.url == preset.url }) results.add(preset) }
+    }
+
+    Field(query, "Link video TikTok atau judul preset") { query = it }
+    Button(
+        enabled = !busy && query.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            busy = true
+            results.clear()
+            scope.launch {
+                try {
+                    val input = query.trim()
+                    val link = Regex("https?://\\S*tiktok\\.com/\\S+").find(input)?.value
+                    if (link != null) {
+                        status = "Memindai video..."
+                        val info = tikwm("?url=" + URLEncoder.encode(link, "UTF-8"))
+                        scanVideo(link, info.optString("title"), found)
+                    } else {
+                        status = "Mencari video..."
+                        val words = URLEncoder.encode("$input preset alight motion", "UTF-8")
+                        val videos = tikwm("feed/search?keywords=$words&count=10").optJSONArray("videos")
+                        val total = videos?.length() ?: 0
+                        for (i in 0 until total) {
+                            val video = videos!!.getJSONObject(i)
+                            status = "Memindai video ${i + 1}/$total..."
+                            val author = video.optJSONObject("author")?.optString("unique_id").orEmpty()
+                            val videoUrl = "https://www.tiktok.com/@$author/video/${video.optString("video_id")}"
+                            runCatching { scanVideo(videoUrl, video.optString("title"), found) }
+                        }
+                    }
+                    status = if (results.isEmpty()) "Tidak ada link preset ditemukan" else "${results.size} preset ditemukan"
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    status = "Gagal: ${e.message}. Cek koneksi internet."
+                }
+                busy = false
+            }
+        },
+    ) { Text(if (busy) "Mencari..." else "Cari Preset") }
+    if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onBackground)
+
+    results.forEach { preset ->
+        val alight = "alightcreative.com" in preset.url || "alight.link" in preset.url
+        Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(preset.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                Text("${preset.from} · ${preset.url}", style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button({
+                        if (alight) openPresetEditor(context, preset.url)
+                        else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(preset.url))) }
+                    }) { Text(if (alight) "Buka di Editor" else "Unduh") }
+                    OutlinedButton({ copy(context, preset.url) }) { Text("Salin") }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -88,6 +215,7 @@ fun ToolsScreen(searchContent: @Composable () -> Unit) {
             )
         }
         when (open) {
+            "finder" -> PresetFinder()
             "tiktok" -> TikTokTool()
             "winrate" -> WinRateTool()
             "nick" -> NickTool()
