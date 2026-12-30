@@ -9,7 +9,7 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
-    applicationId = "com.kyuurzy.dev"
+    applicationId = "com.zyegram.id"
     minSdk = 24
     targetSdk = 37
     versionCode = 13
@@ -78,10 +78,12 @@ dependencies {
   implementation("androidx.recyclerview:recyclerview:1.3.2")
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
+  implementation("androidx.camera:camera-video:1.5.0")
+  implementation("androidx.camera:camera-extensions:1.5.0")
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)

@@ -58,6 +58,7 @@ sealed interface SearchUiState {
 enum class AppTab(val route: String) {
     HOME("home"),
     SEARCH("search"),
+    CAMERA("camera"),
     HISTORY("history"),
     SETTINGS("settings"),
 }

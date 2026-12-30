@@ -1,5 +1,7 @@
 package com.example
 
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.outlined.Apps
@@ -108,6 +110,7 @@ private data class NavDestination(
 private val appDestinations = listOf(
     NavDestination(AppTab.HOME, R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home),
     NavDestination(AppTab.SEARCH, R.string.nav_search, Icons.Rounded.Apps, Icons.Outlined.Apps),
+    NavDestination(AppTab.CAMERA, R.string.nav_camera, Icons.Rounded.PhotoCamera, Icons.Outlined.PhotoCamera),
     NavDestination(AppTab.HISTORY, R.string.nav_history, Icons.Rounded.History, Icons.Outlined.History),
     NavDestination(AppTab.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
 )
@@ -495,6 +498,7 @@ private fun MlFinderApp(
                                     onShowToast = showToast,
                                 )
 
+                                AppTab.CAMERA -> com.example.ui.screens.CameraScreen()
                                 AppTab.SEARCH -> com.example.ui.screens.ToolsScreen {
                                     SearchScreen(
                                     query = searchQuery,

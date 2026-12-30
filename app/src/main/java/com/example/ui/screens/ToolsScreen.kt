@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.LocalNavSpace
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -54,7 +55,7 @@ private val tools = listOf(
     Tool("pass", "Lainnya", "Generator Password", "Buat password acak yang kuat", Icons.Rounded.Password),
 )
 
-private fun openPresetEditor(context: Context, link: String? = null) {
+private fun openPresetEditor(context: Context, link: String? = null, file: File? = null) {
     val engineReady = Build.VERSION.SDK_INT >= 26 && runCatching { System.loadLibrary("amengine") }.isSuccess
     if (!engineReady) {
         Toast.makeText(context, "Editor preset belum mendukung HP ini (butuh Android 8+)", Toast.LENGTH_LONG).show()
@@ -64,13 +65,14 @@ private fun openPresetEditor(context: Context, link: String? = null) {
     if (link != null) {
         intent.setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
     }
+    if (file != null) intent.putExtra("preset_path", file.absolutePath)
     context.startActivity(intent)
 }
 
 private data class Preset(val url: String, val title: String, val from: String)
 
 private val presetLink = Regex(
-    "(?:https?://)?(?:[\\w-]+\\.)*(?:alightcreative\\.com/am/share|alight\\.link|mediafire\\.com|drive\\.google\\.com)/[^\\s\"'<>]+",
+    "(?:https?://)?(?:[\\w-]+\\.)*(?:alightcreative\\.com/am/share|alight\\.link|mediafire\\.com|drive\\.google\\.com|drive\\.usercontent\\.google\\.com|docs\\.google\\.com|sfile\\.mobi|sfile\\.co|mega\\.nz|bit\\.ly|s\\.id|tinyurl\\.com|linktr\\.ee|sfl\\.gl)/[^\\s\"'<>]+",
     RegexOption.IGNORE_CASE,
 )
 
@@ -100,21 +102,60 @@ private fun links(text: String, from: String, title: String) = presetLink.findAl
 private suspend fun scanVideo(video: String, caption: String, found: (List<Preset>) -> Unit) {
     val title = caption.take(80).ifBlank { "Preset" }
     found(links(caption, "caption", title))
-    val url = URLEncoder.encode(video, "UTF-8")
-    val comments = tikwm("comment/list/?url=$url&count=50").optJSONArray("comments") ?: return
-    var replyBudget = 3
-    for (i in 0 until comments.length()) {
-        val comment = comments.getJSONObject(i)
-        val user = "@" + (comment.optJSONObject("user")?.optString("unique_id") ?: "komentar")
-        found(links(comment.optString("text"), user, title))
-        if (comment.optInt("reply_total") > 0 && replyBudget > 0) {
-            replyBudget--
-            val id = comment.optString("id")
-            val videoId = comment.optString("video_id")
-            val replies = runCatching { tikwm("comment/reply/?video_id=$videoId&comment_id=$id&count=20") }
-                .getOrNull()?.optJSONArray("comments") ?: continue
-            for (k in 0 until replies.length()) found(links(replies.getJSONObject(k).optString("text"), "balasan", title))
+    // Link sering ditaruh di bio pembuat video
+    Regex("tiktok\\.com/@([\\w.]+)").find(video)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }?.let { author ->
+        runCatching { tikwm("user/info?unique_id=$author") }.getOrNull()?.let { data ->
+            val user = data.optJSONObject("user")
+            val bio = user?.optString("signature").orEmpty() + " " + (user?.optJSONObject("bioLink")?.optString("link") ?: "")
+            found(links(bio, "bio @$author", title))
         }
+    }
+    val url = URLEncoder.encode(video, "UTF-8")
+    var cursor = "0"
+    var replyBudget = 8
+    repeat(3) {
+        val page = tikwm("comment/list/?url=$url&count=50&cursor=$cursor")
+        val comments = page.optJSONArray("comments") ?: return
+        for (i in 0 until comments.length()) {
+            val comment = comments.getJSONObject(i)
+            val user = "@" + (comment.optJSONObject("user")?.optString("unique_id") ?: "komentar")
+            found(links(comment.optString("text"), user, title))
+            if (comment.optInt("reply_total") > 0 && replyBudget > 0) {
+                replyBudget--
+                val id = comment.optString("id")
+                val videoId = comment.optString("video_id")
+                val replies = runCatching { tikwm("comment/reply/?video_id=$videoId&comment_id=$id&count=30") }
+                    .getOrNull()?.optJSONArray("comments") ?: continue
+                for (k in 0 until replies.length()) found(links(replies.getJSONObject(k).optString("text"), "balasan", title))
+            }
+        }
+        if (!page.optBoolean("hasMore")) return
+        cursor = page.optString("cursor")
+    }
+}
+
+private fun driveId(url: String): String? =
+    if ("google.com" !in url) null
+    else Regex("(?:/d/|[?&]id=)([\\w-]{20,})").find(url)?.groupValues?.get(1)
+
+/** Unduh file preset (XML / ZIP) dari Google Drive. */
+private fun downloadDrive(context: Context, id: String): File {
+    val conn = URL("https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t")
+        .openConnection() as HttpURLConnection
+    conn.connectTimeout = 20000
+    conn.readTimeout = 120000
+    try {
+        if (conn.responseCode != 200) error("Drive membalas ${conn.responseCode}")
+        val bytes = conn.inputStream.readBytes()
+        val head = String(bytes.copyOf(minOf(bytes.size, 300))).trimStart()
+        if (head.startsWith("<!DOCTYPE html", true) || head.startsWith("<html", true)) {
+            error("File tidak publik atau bukan file langsung")
+        }
+        val zip = bytes.size > 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+        if (!zip && !head.startsWith("<")) error("File bukan XML / ZIP preset")
+        return File(context.cacheDir, "drive_preset." + if (zip) "zip" else "xml").apply { writeBytes(bytes) }
+    } finally {
+        conn.disconnect()
     }
 }
 
@@ -177,10 +218,28 @@ private fun PresetFinder() {
                 Text(preset.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                 Text("${preset.from} · ${preset.url}", style = MaterialTheme.typography.bodySmall, maxLines = 2)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val drive = driveId(preset.url)
                     Button({
-                        if (alight) openPresetEditor(context, preset.url)
-                        else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(preset.url))) }
-                    }) { Text(if (alight) "Buka di Editor" else "Unduh") }
+                        val browser = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(preset.url))) }
+                        }
+                        when {
+                            alight -> openPresetEditor(context, preset.url)
+                            drive != null -> scope.launch {
+                                status = "Mengunduh dari Drive..."
+                                runCatching { withContext(Dispatchers.IO) { downloadDrive(context, drive) } }
+                                    .onSuccess {
+                                        status = "Membuka di editor..."
+                                        openPresetEditor(context, file = it)
+                                    }
+                                    .onFailure {
+                                        status = "${it.message}. Dibuka di browser."
+                                        browser()
+                                    }
+                            }
+                            else -> browser()
+                        }
+                    }) { Text(if (alight || drive != null) "Buka di Editor" else "Buka Link") }
                     OutlinedButton({ copy(context, preset.url) }) { Text("Salin") }
                 }
             }

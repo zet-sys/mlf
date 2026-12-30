@@ -217,6 +217,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIncomingIntent(intent: Intent?): Boolean {
         if (intent == null) return false
+        // File preset yang sudah diunduh Preset Finder
+        intent.getStringExtra("preset_path")?.let { path ->
+            val uri = android.net.Uri.fromFile(java.io.File(path))
+            if (path.endsWith(".zip")) loadZipUri(uri) else loadXmlUri(uri)
+            return true
+        }
         when (intent.action) {
             Intent.ACTION_SEND -> {
                 val shared = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()

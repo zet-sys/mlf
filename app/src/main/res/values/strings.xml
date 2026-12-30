@@ -4,6 +4,7 @@
 
     <!-- Navigation (4 tabs) -->
     <string name="nav_home">Home</string>
+    <string name="nav_camera">Camera</string>
     <string name="nav_search">Tools</string>
     <string name="nav_history">History</string>
     <string name="nav_settings">Settings</string>
