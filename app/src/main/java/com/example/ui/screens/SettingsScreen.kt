@@ -610,14 +610,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Donate Card
-            item {
-                MinimalDonateRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_donate_card"),
-                )
-            }
 
             // Section: Tentang & Versi
             item {
@@ -792,4 +784,110 @@ private fun AppIconCircleChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+
+@Composable
+private fun ColorPaletteChip(
+    palette: AppColorPalette,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val swatchShape = if (selected) expressiveCookieShape(lobes = 8, amplitude = 0.11f) else CircleShape
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("palette_${palette.name.lowercase()}"),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(swatchShape)
+                .background(if (selected) accentColor else accentColor.copy(alpha = 0.28f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(accentColor),
+                )
+            }
+        }
+        Text(
+            text = palette.label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            ),
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+
+@Composable
+private fun SettingsActionListItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    iconContainerColor: Color,
+    iconTint: Color,
+    onClick: () -> Unit,
+    testTag: String,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+) {
+    ListItem(
+        modifier = Modifier
+            .clickable(enabled = enabled, onClick = onClick)
+            .testTag(testTag),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = {
+            PixelIconBadge(
+                icon = icon,
+                containerColor = if (enabled) iconContainerColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (enabled) iconTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            )
+        },
+        headlineContent = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = when {
+                    !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    destructive -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+            )
+        },
+        supportingContent = {
+            Text(
+                text = subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.35f),
+            )
+        },
+    )
 }

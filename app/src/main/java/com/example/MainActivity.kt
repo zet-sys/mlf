@@ -334,8 +334,8 @@ private fun MlFinderApp(
         )
     }
 
-    if (authState is AuthState.Expired) {
-        val expired = authState
+    val expired = authState as? AuthState.Expired
+    if (expired != null) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Masa akun telah habis") },

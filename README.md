@@ -395,3 +395,9 @@ Aplikasi berbayar: pengguna daftar sendiri, owner yang mengaktifkan.
   PostgREST), `ui/screens/SupabaseRealtime.kt` (websocket Phoenix,
   tanpa library tambahan — memakai OkHttp yang sudah ada),
   `ui/screens/AuthConfig.kt`.
+- **v2.12 (perbaikan build):** GitHub Actions run #26 gagal dengan 10 error
+  kompilasi — `MainActivity` memakai smart-cast pada properti `by`
+  (tidak bisa), dan `SettingsScreen` kehilangan definisi
+  `ColorPaletteChip` + `SettingsActionListItem` yang ikut terhapus saat
+  Credits dihapus di v2.7. Keduanya dikembalikan dari sumber asli;
+  kartu Donate dihapus sekalian (sesuai "semua credit hapus aja").
