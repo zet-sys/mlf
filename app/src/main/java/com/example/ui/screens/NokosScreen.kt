@@ -90,24 +90,6 @@ private fun clip(context: Context, text: String) {
 }
 
 
-private const val DAILY_LIMIT = 5
-
-private fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-
-private fun quotaLeft(context: Context): Boolean {
-    val p = prefs(context)
-    if (p.getString("limit_day", "") != today()) return true
-    return p.getInt("limit_count", 0) < DAILY_LIMIT
-}
-
-private fun useQuota(context: Context) {
-    val p = prefs(context)
-    if (p.getString("limit_day", "") != today()) {
-        p.edit().putString("limit_day", today()).putInt("limit_count", 1).apply()
-    } else {
-        p.edit().putInt("limit_count", p.getInt("limit_count", 0) + 1).apply()
-    }
-}
 
 @Composable
 fun NokosScreen() {
@@ -149,10 +131,6 @@ fun NokosScreen() {
     }
 
     fun getNumber(range: String) = run("Mengambil nomor...") {
-        if (!quotaLeft(context)) {
-            status = "Jatah nomor harianmu habis (5/hari)"
-            return@run
-        }
         val body = JSONObject().put("range", range).put("is_national", false).put("remove_plus", false)
         val response = zenex("/v1/getnum", body)
         val data = response.optJSONObject("data") ?: error(response.optString("message", "Nomor tidak tersedia"))
@@ -168,7 +146,6 @@ fun NokosScreen() {
                     if (rec.optString("number").filter { it.isDigit() } == number) rec.optString("otp") else null
                 }
             }.orEmpty()
-        useQuota(context)
         update(listOf(Number(number, info, skip = skip)) + numbers.filter { it.number != number })
         status = "Nomor siap, OTP dicek otomatis"
     }

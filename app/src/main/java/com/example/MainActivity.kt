@@ -14,6 +14,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -49,10 +50,13 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +84,8 @@ import com.example.security.SecurityReport
 import com.example.ui.AppTab
 import com.example.ui.StalkUiState
 import com.example.ui.StalkViewModel
+import com.example.ui.AuthState
+import com.example.ui.AuthViewModel
 import com.example.ui.SubScreen
 import com.example.ui.components.ActiveProfileMiniBar
 import com.example.ui.components.LiquidNavItem
@@ -89,8 +95,13 @@ import com.example.ui.components.LaunchSplashOverlay
 import com.example.ui.components.NoInternetScreen
 import com.example.ui.components.SkinDetailBottomSheet
 import com.example.ui.components.StartupToastOverlay
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ContactMailScreen
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.OWNER_CONTACT_URL
+import com.example.ui.screens.OwnerPanelScreen
+import com.example.ui.screens.openOwnerContact
+import com.example.ui.screens.planLabel
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SkinsScreen
@@ -254,6 +265,11 @@ private fun MlFinderApp(
     val historyFavOnly by viewModel.historyFavOnly.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
+    val authViewModel: AuthViewModel = viewModel(factory = AuthViewModel.Factory(context.applicationContext as Application))
+    val authState by authViewModel.state.collectAsStateWithLifecycle()
+    val authed = authState is AuthState.LoggedIn
+    var showOwnerPanel by rememberSaveable { mutableStateOf(false) }
+
     val scope = rememberCoroutineScope()
     var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -302,6 +318,8 @@ private fun MlFinderApp(
         }
     }
 
+    if (showOwnerPanel) BackHandler { showOwnerPanel = false }
+
     when {
         subScreen != SubScreen.NONE -> BackHandler { viewModel.navigateBackSubScreen() }
         currentTab == AppTab.HOME && uiState !is StalkUiState.Idle -> BackHandler { viewModel.returnToHomeIdle() }
@@ -316,11 +334,28 @@ private fun MlFinderApp(
         )
     }
 
+    if (authState is AuthState.Expired) {
+        val expired = authState
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Masa akun telah habis") },
+            text = { Text("Masa akun ${expired.username} (${planLabel(expired.plan)}) telah habis. Silakan contact owner untuk perpanjangan.") },
+            confirmButton = {
+                if (OWNER_CONTACT_URL.isNotBlank()) {
+                    TextButton({ openOwnerContact(context) }) { Text("Hubungi Owner") }
+                }
+            },
+            dismissButton = {
+                TextButton({ authViewModel.logout() }) { Text("Keluar") }
+            },
+        )
+    }
+
     val showNavChrome = subScreen == SubScreen.NONE
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 680.dp
-        val showBottomBar = !useRail && showNavChrome
+        val showBottomBar = !useRail && showNavChrome && authed
 
         val pageColor = MaterialTheme.colorScheme.background
         val navBackdrop = rememberLayerBackdrop {
@@ -392,7 +427,7 @@ private fun MlFinderApp(
                     .nestedScroll(navScroll)
                     .consumeWindowInsets(barPadding),
             ) {
-                if (useRail && showNavChrome) {
+                if (useRail && showNavChrome && authed) {
                     LiquidNavigationRail(
                         items = liquidNavItems(currentTab, viewModel::selectTab, rail = true),
                         modifier = Modifier
@@ -586,6 +621,9 @@ private fun MlFinderApp(
                                         showToast("Pengaturan dikembalikan ke bawaan")
                                     },
                                     onShowStartupToasts = onOpenStartupToasts,
+                                    authState = authState,
+                                    onOpenOwnerPanel = { showOwnerPanel = true },
+                                    onLogout = { authViewModel.logout() },
                                 )
                             }
                         }
@@ -593,6 +631,11 @@ private fun MlFinderApp(
                 }
             }
             }
+        }
+        if (!authed) {
+            AuthScreen(authViewModel = authViewModel)
+        } else if (showOwnerPanel) {
+            OwnerPanelScreen(authViewModel = authViewModel, onClose = { showOwnerPanel = false })
         }
     }
 }

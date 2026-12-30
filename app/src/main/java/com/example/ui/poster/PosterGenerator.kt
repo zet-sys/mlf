@@ -681,19 +681,6 @@ object PosterGenerator {
             leftPaint,
         )
 
-        val rightTxt = "Powered by kyuurzy"
-        val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = boldTypeface
-            textSize = 19f
-            color = pal.footerBrandInk
-        }
-        canvas.drawText(
-            rightTxt,
-            W - M - rightPaint.measureText(rightTxt),
-            fy + 1f + textBaselineOffset(rightPaint),
-            rightPaint,
-        )
-
         onProgress(PosterProgress("Poster siap!", 1.0f))
         result
     }

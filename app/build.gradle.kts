@@ -12,8 +12,8 @@ android {
     applicationId = "com.zyegram.id"
     minSdk = 24
     targetSdk = 37
-    versionCode = 16
-    versionName = "2.5"
+    versionCode = 23
+    versionName = "2.11"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.AuthState
 import com.example.ui.components.LocalNavSpace
 import android.os.Build
 import androidx.compose.foundation.Image
@@ -49,11 +50,13 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VolunteerActivism
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -124,6 +127,9 @@ fun SettingsScreen(
     onClearAllHistory: () -> Unit,
     onResetSettings: () -> Unit,
     onShowStartupToasts: () -> Unit = {},
+    authState: AuthState = AuthState.LoggedOut,
+    onOpenOwnerPanel: () -> Unit = {},
+    onLogout: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -182,6 +188,45 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + LocalNavSpace.current),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            // Section: Akun
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PixelSectionLabel("Akun")
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val loggedIn = authState as? AuthState.LoggedIn
+                            if (loggedIn != null) {
+                                Text(loggedIn.username, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "${planLabel(loggedIn.plan)} · sampai ${formatExpiry(loggedIn.expiresAt)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (loggedIn.isOwner) {
+                                        Button({ onOpenOwnerPanel() }) { Text("Panel Owner") }
+                                    }
+                                    OutlinedButton({ onLogout() }) { Text("Keluar") }
+                                }
+                            } else {
+                                Text(
+                                    "Belum masuk.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Section: Tampilan
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -574,30 +619,6 @@ fun SettingsScreen(
                 )
             }
 
-            // Credits Carousel
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        PixelSectionLabel("Credits")
-                        Text(
-                            text = "Geser",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(end = 4.dp),
-                        )
-                    }
-                    MinimalCreditsGroup(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_credits_card"),
-                    )
-                }
-            }
-
             // Section: Tentang & Versi
             item {
                 Column(
@@ -658,383 +679,6 @@ fun SettingsScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-private data class CreditEntry(
-    val name: String,
-    val subtitle: String,
-    val avatarUrl: String? = null,
-    val avatarRes: Int? = null,
-    val link: String?,
-    val testTag: String,
-)
-
-private fun creditEntries(): List<CreditEntry> = listOf(
-    CreditEntry("kyuurzy", "Developer", avatarUrl = "https://github.com/kiuur.png", link = "https://github.com/kiuur", testTag = "credit_kyuurzy"),
-    CreditEntry("S", "my bini", avatarRes = R.drawable.img_credit_szee, link = null, testTag = "credit_szee"),
-    CreditEntry("sanzy", "Contributor", avatarUrl = "https://github.com/sanzydev.png", link = "https://github.com/sanzydev", testTag = "credit_sanzy"),
-    CreditEntry("Daff404", "Contributor", avatarUrl = "https://github.com/Daff404.png", link = "https://github.com/Daff404", testTag = "credit_daff404"),
-    CreditEntry("CaliphCloud", "Cloud", avatarUrl = "https://github.com/cabrata.png", link = "https://caliphcloud.web.id/", testTag = "credit_caliphcloud"),
-    CreditEntry("weirdsync", "Pemburu Burassa", avatarUrl = "https://github.com/weirdsync.png", link = "https://github.com/weirdsync", testTag = "credit_weirdsync"),
-)
-
-@Composable
-private fun MinimalCreditsGroup(
-    modifier: Modifier = Modifier,
-) {
-    val uriHandler = LocalUriHandler.current
-    val rows = creditEntries()
-    val listState = rememberLazyListState()
-    val snapBehavior = rememberSnapFlingBehavior(lazyListState = listState)
-    val activeIndex by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val lastIdx = (rows.size - 1).coerceAtLeast(0)
-            when {
-                rows.isEmpty() -> 0
-                !listState.canScrollForward && info.totalItemsCount > 0 -> lastIdx
-                !listState.canScrollBackward -> 0
-                else -> {
-                    val visible = info.visibleItemsInfo
-                    if (visible.isEmpty()) 0
-                    else {
-                        val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                        visible.minByOrNull { item ->
-                            kotlin.math.abs((item.offset + item.size / 2) - center)
-                        }?.index ?: listState.firstVisibleItemIndex
-                    }
-                }
-            }.coerceIn(0, lastIdx)
-        }
-    }
-
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        LazyRow(
-            state = listState,
-            flingBehavior = snapBehavior,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            itemsIndexed(rows, key = { _, entry -> entry.testTag }) { index, entry ->
-                val accentIndex = index % 3
-                val cardBg = when (accentIndex) {
-                    0 -> MaterialTheme.colorScheme.primaryContainer
-                    1 -> MaterialTheme.colorScheme.secondaryContainer
-                    else -> MaterialTheme.colorScheme.tertiaryContainer
-                }
-                val titleColor = when (accentIndex) {
-                    0 -> MaterialTheme.colorScheme.onPrimaryContainer
-                    1 -> MaterialTheme.colorScheme.onSecondaryContainer
-                    else -> MaterialTheme.colorScheme.onTertiaryContainer
-                }
-
-                CreditCarouselCard(
-                    name = entry.name,
-                    subtitle = entry.subtitle,
-                    avatarUrl = entry.avatarUrl,
-                    avatarRes = entry.avatarRes,
-                    containerColor = cardBg,
-                    badgeContainerColor = titleColor,
-                    badgeContentColor = cardBg,
-                    titleColor = titleColor,
-                    onClick = entry.link?.let<String, () -> Unit> { link ->
-                        { runCatching { uriHandler.openUri(link) } }
-                    },
-                    testTag = entry.testTag,
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            rows.forEachIndexed { index, _ ->
-                val isActive = index == activeIndex
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 3.dp)
-                        .height(6.dp)
-                        .width(if (isActive) 18.dp else 6.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isActive) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outlineVariant,
-                        ),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CreditCarouselCard(
-    name: String,
-    subtitle: String,
-    avatarUrl: String?,
-    avatarRes: Int?,
-    containerColor: Color,
-    badgeContainerColor: Color,
-    badgeContentColor: Color,
-    titleColor: Color,
-    onClick: (() -> Unit)?,
-    testTag: String,
-) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = Modifier
-            .width(176.dp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .testTag(testTag),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                CreditCircleAvatar(
-                    avatarUrl = avatarUrl,
-                    avatarRes = avatarRes,
-                    contentDescription = name,
-                    sizeDp = 50,
-                )
-                Icon(
-                    imageVector = if (onClick != null) Icons.AutoMirrored.Rounded.OpenInNew else Icons.Rounded.Favorite,
-                    contentDescription = if (onClick != null) "Buka $name" else null,
-                    tint = titleColor.copy(alpha = 0.8f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = badgeContainerColor,
-                ) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = badgeContentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MinimalDonateRow(
-    modifier: Modifier = Modifier,
-) {
-    val uriHandler = LocalUriHandler.current
-    val donateUrl = "https://t.me/Zyexe"
-
-    Card(
-        onClick = { runCatching { uriHandler.openUri(donateUrl) } },
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        ),
-        modifier = modifier,
-    ) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            leadingContent = {
-                PixelIconBadge(
-                    icon = Icons.Rounded.VolunteerActivism,
-                    containerColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.14f),
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    contentDescription = "Donate",
-                )
-            },
-            headlineContent = {
-                Text(
-                    text = "Support",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = "t.me/Zyexe",
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.80f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            trailingContent = {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = "Buka support",
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-            },
-        )
-    }
-}
-
-@Composable
-private fun SettingsActionListItem(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    iconContainerColor: Color,
-    iconTint: Color,
-    onClick: () -> Unit,
-    testTag: String,
-    destructive: Boolean = false,
-    enabled: Boolean = true,
-) {
-    ListItem(
-        modifier = Modifier
-            .clickable(enabled = enabled, onClick = onClick)
-            .testTag(testTag),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            PixelIconBadge(
-                icon = icon,
-                containerColor = if (enabled) iconContainerColor else MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (enabled) iconTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            )
-        },
-        headlineContent = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = when {
-                    !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    destructive -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-            )
-        },
-        supportingContent = {
-            Text(
-                text = subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        trailingContent = {
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.35f),
-            )
-        },
-    )
-}
-
-@Composable
-private fun ColorPaletteChip(
-    palette: AppColorPalette,
-    accentColor: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val swatchShape = if (selected) expressiveCookieShape(lobes = 8, amplitude = 0.11f) else CircleShape
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .testTag("palette_${palette.name.lowercase()}"),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(swatchShape)
-                .background(if (selected) accentColor else accentColor.copy(alpha = 0.28f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(accentColor),
-                )
-            }
-        }
-        Text(
-            text = palette.label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun CreditCircleAvatar(
-    avatarUrl: String?,
-    avatarRes: Int?,
-    contentDescription: String,
-    sizeDp: Int,
-) {
-    Box(
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Person,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.size((sizeDp / 2).dp),
-        )
-        if (avatarRes != null) {
-            Image(
-                painter = painterResource(id = avatarRes),
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (!avatarUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = avatarUrl,
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
         }
     }
 }

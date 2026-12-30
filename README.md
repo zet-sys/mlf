@@ -343,7 +343,7 @@ Semua merek, nama hero, skin, dan aset visual Mobile Legends: Bang Bang adalah m
 
 ---
 
-## Nokos (v2.5)
+## Nokos (v2.6)
 
 Tab **Nokos** di navbar (menggantikan Camera) — nomor virtual + OTP via
 Zenex Core API, langsung dari aplikasi (tanpa perantara bot/server).
@@ -351,8 +351,9 @@ Zenex Core API, langsung dari aplikasi (tanpa perantara bot/server).
 - `ui/screens/NokosScreen.kt` — layar Nokos: Ambil Nomor (aplikasi
   terpopuler dari `/v1/active-ranges`), Range Online, Nomor China (86),
   Custom Range (`4473845XXX`), Nomor Saya, pantau SMS otomatis tiap 5 detik
-  selama layar terbuka, tombol salin nomor/kode. Jatah lokal 5 nomor/hari
-  per HP, dan SMS lama pemilik nomor sebelumnya tidak ikut tampil.
+  selama layar terbuka, tombol salin nomor/kode. Tanpa batas per HP: tiap perangkat
+  bisa ambil nomor sepuasnya, dan SMS lama pemilik nomor sebelumnya
+  tidak ikut tampil.
 - Kunci akses Zenex disimpan langsung di kode (`NokosScreen.kt`), dipecah
   jadi beberapa potong dan dirakit saat dipakai, supaya tidak langsung
   ketahuan kalau dibaca sekilas. Semua potongan ada di satu file itu supaya
@@ -361,3 +362,36 @@ Zenex Core API, langsung dari aplikasi (tanpa perantara bot/server).
   Ini penyamaran saja, bukan pengamanan penuh: siapa pun yang membongkar
   APK tetap bisa menemukannya. Jangan bagikan APK ini ke sembarang orang
   kalau tidak mau jatah saldonya dipakai orang lain.
+
+## Akun Berbayar (v2.10, Supabase)
+
+Aplikasi berbayar: pengguna daftar sendiri, owner yang mengaktifkan.
+
+- Pengguna membuka aplikasi, pilih **Daftar**, isi username + kata sandi.
+  Akun langsung tersimpan dengan status **pending** dan aplikasi
+  menampilkan layar "Menunggu Aktivasi" + tombol **Chat Owner** (link di
+  `OWNER_CONTACT_URL` pada `AuthConfig.kt`).
+- Layar pending memantau perubahan akun lewat **Supabase Realtime**
+  (websocket Phoenix) — begitu owner mengaktifkan, layar langsung
+  kembali ke layar masuk. Pengecekan tiap 15 detik tetap jalan sebagai
+  cadangan kalau koneksi realtime putus.
+- Owner masuk dengan akun yang sudah ada sejak awal: username `Zyexe`,
+  kata sandi `zyegram`. Di **Panel Owner** (Pengaturan → Akun → Panel
+  Owner) terlihat semua yang menunggu aktivasi; owner menekan **Harian**
+  (1 hari), **Bulanan** (30 hari), atau **Tahunan** (365 hari) — atau isi
+  sendiri jumlah + satuan (misal 7 hari, 3 bulan, 2 tahun, maks 10 tahun)
+  — untuk mengaktifkan. Perpanjang akun aktif juga pakai input yang sama.
+  Di sana juga bisa hapus akun.
+- Kalau masa akun habis, muncul pop-up "Masa akun telah habis, silakan
+  contact owner untuk perpanjangan".
+- Database: Supabase Postgres. Kata sandi di-hash bcrypt di tabel
+  `account_secrets` yang terkunci total; semua aksi lewat fungsi
+  `SECURITY DEFINER` di `supabase-accounts.sql` (lihat
+  `README-SUPABASE.md` untuk cara pasang: buat proyek, jalankan SQL,
+  isi `SUPABASE_URL` + `SUPABASE_ANON_KEY` di `AuthConfig.kt`).
+  Server bot tidak lagi dipakai untuk akun.
+- File-file: `ui/AuthViewModel.kt`, `ui/screens/AuthScreen.kt`,
+  `ui/screens/OwnerPanelScreen.kt`, `ui/screens/AuthApi.kt` (RPC
+  PostgREST), `ui/screens/SupabaseRealtime.kt` (websocket Phoenix,
+  tanpa library tambahan — memakai OkHttp yang sudah ada),
+  `ui/screens/AuthConfig.kt`.
