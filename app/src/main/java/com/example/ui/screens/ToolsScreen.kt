@@ -41,7 +41,7 @@ object ToolsNav {
 
 private data class Tool(val id: String, val category: String, val title: String, val desc: String, val icon: ImageVector)
 
-private val categories = listOf("Mobile Legends", "Downloader", "Alight Motion", "Lainnya")
+private val categories = listOf("Mobile Legends", "Downloader", "Alight Motion", "Image/Video", "Lainnya")
 
 private val tools = listOf(
     Tool("search", "Mobile Legends", "Cek Pemain & Skin", "Cari nickname dan lihat koleksi skin MLBB", Icons.Rounded.Search),
@@ -50,6 +50,7 @@ private val tools = listOf(
     Tool("tiktok", "Downloader", "TikTok Downloader", "Unduh video tanpa watermark atau audionya", Icons.Rounded.Download),
     Tool("am", "Alight Motion", "Edit Preset", "Impor link / XML preset, ganti foto, teks, lagu, lalu export", Icons.Rounded.Movie),
     Tool("finder", "Alight Motion", "Preset Finder", "Cari preset dari link atau judul TikTok", Icons.Rounded.TravelExplore),
+    Tool("enhance", "Image/Video", "Enhance Foto", "Perjelas foto 2x / 4x dengan tampilan before after", Icons.Rounded.AutoFixHigh),
     Tool("pass", "Lainnya", "Generator Password", "Buat password acak yang kuat", Icons.Rounded.Password),
 )
 
@@ -216,6 +217,7 @@ fun ToolsScreen(searchContent: @Composable () -> Unit) {
         }
         when (open) {
             "finder" -> PresetFinder()
+            "enhance" -> EnhanceTool()
             "tiktok" -> TikTokTool()
             "winrate" -> WinRateTool()
             "nick" -> NickTool()
