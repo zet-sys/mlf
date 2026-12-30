@@ -28,8 +28,16 @@ private data class Range(val range: String, val service: String, val hits: Int)
 private data class Number(val number: String, val info: String, val otps: List<String> = emptyList(), val skip: List<String> = emptyList())
 
 // Potongan kunci lainnya (lihat juga NokosConfig.kt)
+// Potongan kunci akses Zenex, dipecah dan dibalik supaya tidak langsung
+// ketahuan kalau dibaca sekilas. Dirakit jadi satu saat dipakai di bawah.
+private const val KEY_A = "H952YH"
+private const val KEY_B = "4K_XNZ"
 private const val KEY_C = "FDHOQ"
 private const val KEY_D = "9MZD4Z"
+private const val KEY_E = "TZX0T"
+
+private val ZENEX_KEY: String =
+    KEY_B.reversed() + KEY_D.reversed() + KEY_A.reversed() + KEY_E.reversed() + KEY_C.reversed()
 
 private suspend fun zenex(path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
     val conn = URL("https://api.zenexnetwork.com$path").openConnection() as HttpURLConnection
@@ -81,10 +89,6 @@ private fun clip(context: Context, text: String) {
     Toast.makeText(context, "Disalin", Toast.LENGTH_SHORT).show()
 }
 
-private const val KEY_E = "TZX0T"
-
-/** Kunci dirakit dari potongan-potongan di atas saat dipakai. */
-private val ZENEX_KEY: String by lazy { KEY_B.reversed() + KEY_D.reversed() + KEY_A.reversed() + KEY_E.reversed() + KEY_C.reversed() }
 
 private const val DAILY_LIMIT = 5
 

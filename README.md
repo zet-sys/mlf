@@ -343,7 +343,7 @@ Semua merek, nama hero, skin, dan aset visual Mobile Legends: Bang Bang adalah m
 
 ---
 
-## Nokos (v2.4)
+## Nokos (v2.5)
 
 Tab **Nokos** di navbar (menggantikan Camera) — nomor virtual + OTP via
 Zenex Core API, langsung dari aplikasi (tanpa perantara bot/server).
@@ -353,9 +353,11 @@ Zenex Core API, langsung dari aplikasi (tanpa perantara bot/server).
   Custom Range (`4473845XXX`), Nomor Saya, pantau SMS otomatis tiap 5 detik
   selama layar terbuka, tombol salin nomor/kode. Jatah lokal 5 nomor/hari
   per HP, dan SMS lama pemilik nomor sebelumnya tidak ikut tampil.
-- Kunci akses Zenex disimpan langsung di kode (`NokosConfig.kt` +
-  `NokosScreen.kt`), dipecah jadi beberapa potong di beberapa tempat dan
-  dirakit saat dipakai, supaya tidak langsung ketahuan kalau dibaca sekilas.
+- Kunci akses Zenex disimpan langsung di kode (`NokosScreen.kt`), dipecah
+  jadi beberapa potong dan dirakit saat dipakai, supaya tidak langsung
+  ketahuan kalau dibaca sekilas. Semua potongan ada di satu file itu supaya
+  build tidak gagal kalau file config tertinggal versi lamanya (v2.4 gagal
+  di GitHub Actions karena potongan di `NokosConfig.kt` tidak ikut ter-push).
   Ini penyamaran saja, bukan pengamanan penuh: siapa pun yang membongkar
   APK tetap bisa menemukannya. Jangan bagikan APK ini ke sembarang orang
   kalau tidak mau jatah saldonya dipakai orang lain.
