@@ -322,13 +322,46 @@ object NekopoiRepository {
         return parseDetail(html).copy(url = postUrl)
     }
 
-    /** Ambil URL .m3u8 dari halaman embed streampoi. Null kalau tidak ketemu / bukan streampoi. */
+    // Fetch halaman embed (host video) — lebih ringan dari fetchHtml:
+    // langsung 10 detik, lalu DoH kalau diblokir, TANPA proxy (proxy
+    // publik gagal untuk host video ini: AllOrigins 500/522, Cloudflare).
+    private fun fetchEmbedHtml(url: String): String {
+        return try {
+            fetchOnce(url, connectTimeoutMs = 10000)
+        } catch (e: Throwable) {
+            if (!isBlockedError(e)) throw e
+            fetchViaDoh(url)
+        }
+    }
+
+    // Pola .m3u8 di halaman embed, dari yang paling spesifik ke umum.
+    // Host yang dipakai Nekopoi berubah-ubah (dulu streampoi.com, sekarang
+    // stmpoi.com — sudah NXDOMAIN / mati — dan playmogo.com), jadi TIDAK
+    // boleh ada filter nama host di sini: coba semua embed apa adanya.
+    private val m3u8Patterns = listOf(
+        Regex("""file:\s*"(https:[^"]+\.m3u8[^"]*)""""),
+        Regex("""file:\s*'(https:[^']+\.m3u8[^']*)'"""),
+        Regex("""sources\s*:\s*\[\s*\{\s*file\s*:\s*"(https:[^"]+)"""),
+        Regex("""<source[^>]+src="(https:[^"]+\.m3u8[^"]*)""""),
+        Regex("""(https://[^\s"'\\]+\.m3u8[^\s"'\\]*)"""),
+    )
+
+    /** Ambil URL .m3u8 dari halaman embed server mana pun.
+     *  Null kalau tidak ketemu (mis. host mati, atau Cloudflare challenge
+     *  seperti playmogo.com yang menolak fetch tanpa browser) — dalam
+     *  kasus itu layar memakai WebView dalam aplikasi sebagai gantinya. */
     fun resolveM3u8(embedUrl: String): String? {
-        if (!embedUrl.contains("streampoi.com", ignoreCase = true)) return null
-        val html = fetchHtml(embedUrl)
-        val m = Regex("""file:\s*"(https:[^"]+\.m3u8[^"]*)"""").find(html)
-            ?: return null
-        return decodeHtml(m.groupValues[1])
+        return try {
+            val html = fetchEmbedHtml(embedUrl)
+            for (re in m3u8Patterns) {
+                val m = re.find(html) ?: continue
+                val url = decodeHtml(m.groupValues[1])
+                if (url.contains(".m3u8")) return url
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     // ---------- parser: kartu homepage ----------

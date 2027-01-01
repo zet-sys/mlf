@@ -2,7 +2,13 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -39,19 +46,30 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.example.data.remote.NekopoiRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Nekopoi — kategori baru di Tools.
  *
- * Alur (sama seperti nekopoi_scraper.js):
+ * Alur:
  *  1. List homepage / ?s=<query> / /category/<cat>/ + paginasi
- *  2. Klik item -> detail: server stream (iframe streampoi) + link unduh
- *  3. Putar: embed streampoi -> ekstrak .m3u8 -> ExoPlayer (HLS) langsung di APK.
- *     Kalau embed bukan streampoi / m3u8 tidak ketemu, tawarkan "Buka Embed di Browser".
- *  4. Unduh: link di situs ini kebanyakan dibungkus shortener, jadi dibuka
- *     manual di browser — TIDAK di-bypass otomatis di APK.
+ *  2. Klik item -> detail dimuat, lalu video OTOMATIS diputar tanpa
+ *     milih server dulu:
+ *     a. Coba semua server secara paralel, ekstrak .m3u8 dari halaman
+ *        embed-nya (host apa pun: streampoi, stmpoi, playmogo, dll).
+ *        Ketemu -> putar langsung di ExoPlayer (HLS).
+ *     b. Kalau tidak ada satu pun .m3u8 yang bisa diekstrak (mis.
+ *        playmogo.com menolak fetch karena Cloudflare challenge, atau
+ *        host-nya sudah mati seperti stmpoi.com yang NXDOMAIN), video
+ *        tetap diputar DI DALAM APK lewat WebView yang menampilkan
+ *        embed server pertama — pengguna tinggal tap play di pemutar
+ *        embed-nya, tanpa keluar ke browser.
+ *     c. Chip Server 1/2/3 di bawah pemutar untuk ganti server kalau
+ *        yang aktif macet / tidak bisa diputar.
+ *  3. Unduh: link di situs ini kebanyakan dibungkus shortener, jadi
+ *     dibuka manual di browser — TIDAK di-bypass otomatis di APK.
  *
  * 18+ only: gate ditampilkan dulu, state disimpan per-sesi (rememberSaveable).
  * Thumbnail dimuat via Coil (sudah dipakai proyek ini).
@@ -88,6 +106,8 @@ fun NekopoiTool() {
     var detail by remember { mutableStateOf<NekopoiRepository.Detail?>(null) }
     var m3u8Url by remember { mutableStateOf<String?>(null) }
     var playingServer by remember { mutableStateOf<String?>(null) }
+    var webEmbedUrl by remember { mutableStateOf<String?>(null) }
+    var webServer by remember { mutableStateOf<String?>(null) }
 
     fun loadList(resetPage: Boolean = false) {
         if (resetPage) page = 1
@@ -98,6 +118,8 @@ fun NekopoiTool() {
         detail = null
         m3u8Url = null
         playingServer = null
+        webEmbedUrl = null
+        webServer = null
         val q = query.trim().ifBlank { null }
         val c = category.trim().ifBlank { null }
         val p = page
@@ -115,44 +137,91 @@ fun NekopoiTool() {
         }
     }
 
+    // Putar otomatis: coba semua server paralel, .m3u8 pertama yang
+    // ketemu langsung diputar di ExoPlayer. Kalau tidak ada yang ketemu,
+    // tampilkan embed server pertama di WebView dalam aplikasi.
+    fun autoPlay(d: NekopoiRepository.Detail) {
+        val streams = d.streams
+        if (streams.isEmpty()) {
+            status = "Tidak ada server stream di post ini."
+            return
+        }
+        m3u8Url = null
+        webEmbedUrl = null
+        playingServer = null
+        webServer = null
+        status = "Mencari server yang bisa diputar langsung..."
+        scope.launch {
+            val jobs = streams.map { stream ->
+                async(Dispatchers.IO) {
+                    stream to NekopoiRepository.resolveM3u8(stream.embedUrl)
+                }
+            }
+            var found: Pair<NekopoiRepository.Stream, String>? = null
+            for (job in jobs) {
+                val (stream, url) = runCatching { job.await() }.getOrNull() ?: continue
+                if (!url.isNullOrBlank()) {
+                    found = stream to url
+                    jobs.forEach { it.cancel() }
+                    break
+                }
+            }
+            if (found != null) {
+                playingServer = found.first.server
+                m3u8Url = found.second
+                status = "Memutar otomatis via ${found.first.server} (HLS)."
+            } else {
+                val first = streams.first()
+                webServer = first.server
+                webEmbedUrl = first.embedUrl
+                status = "Memutar di pemutar dalam aplikasi (${first.server}) — tap play di videonya. " +
+                    "Kalau macet, ganti server di bawah."
+            }
+        }
+    }
+
     fun openDetail(item: NekopoiRepository.Item) {
         selected = item
         detail = null
         m3u8Url = null
         playingServer = null
+        webEmbedUrl = null
+        webServer = null
         status = "Memuat detail..."
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { NekopoiRepository.detail(item.url) }
             }.onSuccess {
                 detail = it
-                status = if (it.streams.isEmpty()) "Tidak ada server stream di post ini."
-                else "${it.streams.size} server stream tersedia."
+                if (it.streams.isEmpty()) {
+                    status = "Tidak ada server stream di post ini."
+                } else {
+                    autoPlay(it)
+                }
             }.onFailure {
                 status = "Gagal memuat detail: ${it.message}"
             }
         }
     }
 
-    fun playStream(stream: NekopoiRepository.Stream) {
-        playingServer = stream.server
+    // Ganti server dari chip: coba .m3u8 dulu, kalau gagal tampilkan
+    // embed-nya di WebView dalam aplikasi.
+    fun switchServer(stream: NekopoiRepository.Stream) {
         m3u8Url = null
-        status = "Mengambil link video dari ${stream.host ?: stream.server}..."
+        webEmbedUrl = null
+        playingServer = null
+        webServer = null
+        status = "Mencoba ${stream.server} (${stream.host ?: ""})..."
         scope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) { NekopoiRepository.resolveM3u8(stream.embedUrl) }
-            }.onSuccess { url ->
-                if (url.isNullOrBlank()) {
-                    status = "Server ini (${stream.host}) tidak bisa diputar langsung di APK. " +
-                        "Coba server lain, atau buka embed di browser."
-                    playingServer = null
-                } else {
-                    m3u8Url = url
-                    status = "Memutar via ${stream.server} (HLS)."
-                }
-            }.onFailure {
-                status = "Gagal mengambil video: ${it.message}"
-                playingServer = null
+            val url = withContext(Dispatchers.IO) { NekopoiRepository.resolveM3u8(stream.embedUrl) }
+            if (!url.isNullOrBlank()) {
+                playingServer = stream.server
+                m3u8Url = url
+                status = "Memutar via ${stream.server} (HLS)."
+            } else {
+                webServer = stream.server
+                webEmbedUrl = stream.embedUrl
+                status = "Memutar di pemutar dalam aplikasi (${stream.server}) — tap play di videonya."
             }
         }
     }
@@ -165,10 +234,19 @@ fun NekopoiTool() {
         }
     }
 
+    fun closeDetail() {
+        selected = null
+        detail = null
+        m3u8Url = null
+        playingServer = null
+        webEmbedUrl = null
+        webServer = null
+    }
+
     // ---------- tampilan detail ----------
     val sel = selected
     if (sel != null) {
-        OutlinedButton({ selected = null; detail = null; m3u8Url = null; playingServer = null }, Modifier.fillMaxWidth()) {
+        OutlinedButton({ closeDetail() }, Modifier.fillMaxWidth()) {
             Text("← Kembali ke Daftar")
         }
         Text(sel.title, style = MaterialTheme.typography.titleMedium)
@@ -185,28 +263,41 @@ fun NekopoiTool() {
         }
         Spacer(Modifier.height(8.dp))
 
-        // Player HLS langsung di APK
+        // Pemutar: ExoPlayer kalau .m3u8 ketemu, kalau tidak WebView
+        // yang menampilkan embed server-nya — tetap di dalam APK.
         val videoUrl = m3u8Url
+        val embedUrl = webEmbedUrl
         if (videoUrl != null) {
             Text("Memutar: ${playingServer ?: ""}", style = MaterialTheme.typography.bodySmall)
             NekopoiPlayer(videoUrl)
+        } else if (embedUrl != null) {
+            Text("Memutar: ${webServer ?: ""} (pemutar dalam aplikasi)", style = MaterialTheme.typography.bodySmall)
+            NekopoiWebPlayer(embedUrl)
+        } else if (detail != null) {
+            Text("Mencari server yang bisa diputar...", style = MaterialTheme.typography.bodySmall)
         }
 
-        Text("Server Streaming:", style = MaterialTheme.typography.titleSmall)
+        // Ganti server — chip kecil, bukan tombol "Putar" lagi, karena
+        // video sudah diputar otomatis.
         val streams = detail?.streams.orEmpty()
-        if (streams.isEmpty()) {
-            Text("Belum ada server. ${if (detail == null) "Memuat..." else ""}", style = MaterialTheme.typography.bodySmall)
-        } else {
-            streams.forEach { stream ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { playStream(stream) },
-                        modifier = Modifier.weight(1f),
-                        enabled = !busy,
-                    ) { Text("Putar ${stream.server}") }
-                    OutlinedButton(onClick = { openInBrowser(stream.embedUrl) }) { Text("Browser") }
+        if (streams.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text("Ganti server (kalau yang aktif macet):", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                streams.forEach { stream ->
+                    val active = stream.server == playingServer || stream.server == webServer
+                    FilterChip(
+                        selected = active,
+                        onClick = { switchServer(stream) },
+                        label = { Text(stream.server) },
+                    )
                 }
             }
+            OutlinedButton(
+                onClick = { (webEmbedUrl ?: streams.firstOrNull()?.embedUrl)?.let { openInBrowser(it) } },
+            ) { Text("Buka di Browser (cadangan)") }
+        } else if (detail != null) {
+            Text("Belum ada server di post ini.", style = MaterialTheme.typography.bodySmall)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -283,7 +374,7 @@ fun NekopoiTool() {
     }
 }
 
-/** Player HLS (ExoPlayer / Media3) — dipakai untuk .m3u8 dari streampoi. */
+/** Player HLS (ExoPlayer / Media3) — dipakai untuk .m3u8 dari embed. */
 @Composable
 private fun NekopoiPlayer(m3u8Url: String) {
     val context = LocalContext.current
@@ -299,7 +390,7 @@ private fun NekopoiPlayer(m3u8Url: String) {
         if (player.currentMediaItem?.localConfiguration?.uri.toString() != m3u8Url) {
             player.setMediaItem(MediaItem.fromUri(m3u8Url))
             player.prepare()
-            player.play()
+            play()
         }
     }
     DisposableEffect(Unit) {
@@ -315,6 +406,69 @@ private fun NekopoiPlayer(m3u8Url: String) {
                 )
                 useController = true
             }
+        },
+        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+    )
+}
+
+/**
+ * Pemutar embed di dalam aplikasi (WebView) — dipakai kalau .m3u8 tidak
+ * bisa diekstrak dari halaman embed (mis. playmogo.com yang menolak
+ * fetch karena Cloudflare, atau host yang sudah mati).
+ * WebView adalah browser sungguhan, jadi pemutar embed-nya jalan normal
+ * di sini, lengkap dengan tombol fullscreen.
+ */
+@Composable
+private fun NekopoiWebPlayer(embedUrl: String) {
+    val context = LocalContext.current
+    AndroidView(
+        factory = { ctx ->
+            WebView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                webViewClient = WebViewClient()
+                webChromeClient = object : WebChromeClient() {
+                    private var customView: View? = null
+                    private var customViewCallback: CustomViewCallback? = null
+                    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                        if (customView != null) {
+                            callback.onCustomViewHidden()
+                            return
+                        }
+                        customView = view
+                        customViewCallback = callback
+                        val activity = context as? android.app.Activity ?: return
+                        val decor = activity.window.decorView as FrameLayout
+                        decor.addView(
+                            view,
+                            FrameLayout.LayoutParams(
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                            ),
+                        )
+                    }
+                    override fun onHideCustomView() {
+                        val activity = context as? android.app.Activity ?: return
+                        customView?.let { (activity.window.decorView as FrameLayout).removeView(it) }
+                        customView = null
+                        customViewCallback?.onCustomViewHidden()
+                        customViewCallback = null
+                    }
+                }
+                loadUrl(embedUrl)
+            }
+        },
+        update = { webView ->
+            if (webView.url != embedUrl) webView.loadUrl(embedUrl)
         },
         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
     )
