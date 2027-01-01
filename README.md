@@ -589,3 +589,25 @@ aplikasi seluler kami" (tombol "Lanjutkan di Aplikasi") dan form
 signup tidak langsung terlihat. Dengan UA desktop, form signup
 desktop langsung tampil dan captcha (termasuk captchav2 "Press &
 Hold") bisa diselesaikan di tempat.
+
+## Roblox — DIHAPUS (2027-01-02)
+
+Fitur Roblox (form hybrid + WebView fallback) dihapus atas permintaan
+user — fokus balik ke Nekopoi. File yang dihapus:
+`app/src/main/java/com/example/ui/screens/RobloxScreen.kt`,
+`app/src/main/java/com/example/data/remote/RobloxSignupRepository.kt`,
+plus kategori "Roblox" di `ToolsScreen.kt`. Alasan: signup API Roblox
+sering melempar challenge captchav2 (PerimeterX) yang tidak bisa
+ditangani di APK, dan tidak ada solver gratis untuk itu.
+
+## Nekopoi — VPN pakai AdGuard DNS (2027-01-02)
+
+DNS VPN sekarang memakai AdGuard DNS (`dns.adguard-dns.com`,
+94.140.14.14 / 94.140.15.15) sebagai resolver DoH utama, cadangan
+`dns.google`. Alasan: AdGuard DNS punya blokir iklan/tracker/malware
+server-side (daftar blokir mereka jauh lebih besar dari daftar lokal
+~50 domain di `AdBlockList`), jadi iklan berkurang jauh lebih banyak
+daripada waktu DNS-nya masih 1.1.1.1. Daftar lokal tetap dipertahankan
+sebagai lapis kedua. Blokir DNS tetap tidak bisa menghentikan iklan
+yang domainnya sama dengan host videonya atau yang disisipkan ke
+dalam stream video — itu batas cara DNS, bukan bug.

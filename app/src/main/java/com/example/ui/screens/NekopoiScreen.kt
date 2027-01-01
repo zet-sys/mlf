@@ -79,10 +79,13 @@ import kotlinx.coroutines.withContext
  *  3. Unduh: link di situs ini kebanyakan dibungkus shortener, jadi
  *     dibuka manual di browser — TIDAK di-bypass otomatis di APK.
  *  4. Tombol VPN Anti-Blokir (on/off) di atas daftar: sebuah VpnService
- *     yang hanya mengalihkan DNS sistem ke 1.1.1.1 lewat DoH — cukup
- *     untuk melewati blokir DNS Indosat, tanpa server VPN beneran
- *     (lihat DnsVpnService.kt). Nyalakan kalau daftar gagal dimuat.
- *     Saat VPN dinyalakan, Ad Blocker (DNS) ikut nyala otomatis:
+ *     yang hanya mengalihkan DNS sistem ke AdGuard DNS lewat DoH —
+ *     cukup untuk melewati blokir DNS Indosat, tanpa server VPN
+ *     beneran (lihat DnsVpnService.kt). Nyalakan kalau daftar gagal
+ *     dimuat. AdGuard DNS punya blokir iklan/tracker server-side
+ *     (jauh lebih besar dari daftar lokal), jadi iklan berkurang
+ *     jauh lebih banyak daripada waktu DNS-nya masih 1.1.1.1.
+ *     Saat VPN dinyalakan, Ad Blocker (DNS) lokal ikut nyala otomatis:
  *     query DNS ke domain iklan/tracker dijawab NXDOMAIN, jadi banner
  *     dan popup iklan tidak sempat dimuat. Bisa dimatikan sendiri dari
  *     kartu VPN tanpa mematikan VPN-nya.
@@ -174,7 +177,7 @@ fun NekopoiTool() {
                 status = if (list.isEmpty()) "Tidak ada hasil. Coba kata kunci / kategori lain."
                 else "${list.size} item — halaman $p"
             }.onFailure {
-                status = "Gagal: ${it.message}. Kalau pakai Indosat/IOH, situs ini diblokir provider — APK sudah coba DoH, koneksi langsung, dan proxy, kalau tetap gagal aktifkan VPN / DNS pribadi (1.1.1.1) lalu tap Muat Daftar lagi."
+                status = "Gagal: ${it.message}. Kalau pakai Indosat/IOH, situs ini diblokir provider — APK sudah coba DoH, koneksi langsung, dan proxy, kalau tetap gagal aktifkan VPN / DNS pribadi (AdGuard) lalu tap Muat Daftar lagi."
             }
             busy = false
         }
@@ -376,8 +379,8 @@ fun NekopoiTool() {
                 Column(Modifier.weight(1f)) {
                     Text("VPN Anti-Blokir", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        if (vpnOn) "Aktif — DNS via 1.1.1.1, Nekopoi harusnya kebuka. Matikan lagi kalau sudah selesai."
-                        else "Nyalakan kalau Nekopoi diblokir Indosat. DNS dialihkan ke 1.1.1.1 (bukan VPN full, tanpa server).",
+                        if (vpnOn) "Aktif — DNS AdGuard, Nekopoi harusnya kebuka + iklan diblokir. Matikan lagi kalau sudah selesai."
+                        else "Nyalakan kalau Nekopoi diblokir Indosat. DNS dialihkan ke AdGuard DNS (bukan VPN full, tanpa server) — sekalian blokir iklan.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -390,9 +393,9 @@ fun NekopoiTool() {
                 Column(Modifier.weight(1f)) {
                     Text("Blokir Iklan (DNS)", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        if (!vpnOn) "Otomatis aktif saat VPN dinyalakan."
-                        else if (adBlockOn) "Aktif — domain iklan/tracker dijawab NXDOMAIN, jadi iklan tidak dimuat."
-                        else "Mati — iklan dari domain iklan/tracker bisa tampil lagi.",
+                        if (!vpnOn) "Otomatis aktif saat VPN dinyalakan (ditambah blokir server-side AdGuard)."
+                        else if (adBlockOn) "Aktif — domain iklan/tracker dijawab NXDOMAIN + diblokir server-side AdGuard."
+                        else "Mati — iklan dari domain iklan/tracker bisa tampil lagi (blokir server-side AdGuard tetap jalan).",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

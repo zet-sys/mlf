@@ -29,31 +29,42 @@ import kotlin.concurrent.thread
  * Jujur dulu: ini BUKAN VPN full kayak 1.1.1.1 WARP — VPN full butuh
  * server sendiri buat meneruskan semua trafik, dan kita tidak punya
  * server itu. Ini "VPN DNS": sebuah VpnService yang HANYA mengalihkan
- * query DNS sistem ke 1.1.1.1 lewat DNS-over-HTTPS (jalur aman).
+ * query DNS sistem ke AdGuard DNS lewat DNS-over-HTTPS (jalur aman).
  *
- * Kenapa itu cukup: blokir Indosat/IOH terhadap nekopoi.care adalah
+ * Kenapa AdGuard DNS (dns.adguard-dns.com, 94.140.14.14): dua alasan
+ * sekaligus. Pertama, blokir Indosat/IOH terhadap nekopoi.care adalah
  * blokir DNS — DNS ISP mengembalikan IP halaman blokir (103.173.75.28 /
- * sertifikat *.ioh.co.id). Kalau DNS-nya dijawab 1.1.1.1, alamat yang
+ * sertifikat *.ioh.co.id). Kalau DNS-nya dijawab AdGuard, alamat yang
  * didapat adalah IP Cloudflare asli situs itu, sertifikatnya benar,
  * dan situs langsung kebuka — tanpa perlu VPN beneran, tanpa server,
  * tanpa akun, dan trafik video tetap langsung (tidak lewat perantara).
+ * Kedua, AdGuard DNS punya blokir iklan/tracker SERVER-SIDE (daftar
+ * blokir mereka jauh lebih besar dari daftar lokal ~50 domain di
+ * AdBlockList) — jadi iklan berkurang jauh lebih banyak daripada
+ * waktu DNS-nya masih 1.1.1.1 + daftar lokal saja. Daftar lokal tetap
+ * dipertahankan sebagai lapis kedua.
  *
  * Cara kerja:
- *  - VpnService hanya menambahkan route /32 untuk 1.1.1.1 dan 1.0.0.1
- *    (server DNS-nya), BUKAN 0.0.0.0/0 — jadi HANYA paket DNS yang
- *    masuk ke tunnel; trafik lain (termasuk video) tetap langsung.
- *  - Sistem mengirim query DNS (UDP port 53) ke 1.1.1.1 lewat tunnel.
+ *  - VpnService hanya menambahkan route /32 untuk 94.140.14.14 dan
+ *    94.140.15.15 (server DNS AdGuard), BUKAN 0.0.0.0/0 — jadi HANYA
+ *    paket DNS yang masuk ke tunnel; trafik lain (termasuk video)
+ *    tetap langsung.
+ *  - Sistem mengirim query DNS (UDP port 53) ke AdGuard lewat tunnel.
  *    Service membaca paket itu, meneruskan isi DNS-nya lewat DoH
- *    (HTTPS POST ke dns.google, IP-nya di-hardcode 8.8.8.8/8.8.4.4
- *    supaya tidak ada lookup yang muter balik ke tunnel), lalu
- *    menulis jawaban DNS-nya kembali ke tunnel.
+ *    (HTTPS POST ke dns.adguard-dns.com, IP-nya di-hardcode
+ *    94.140.14.14/94.140.15.15 supaya tidak ada lookup yang muter
+ *    balik ke tunnel; kalau AdGuard gagal, cadangan dns.google),
+ *    lalu menulis jawaban DNS-nya kembali ke tunnel.
  *  - Kalau ISP juga mencegat port 53, DoH tetap lolos karena jalurnya
- *    HTTPS biasa ke 8.8.8.8:443.
+ *    HTTPS biasa ke 94.140.14.14:443.
  *
  * Batasan: kalau provider memblokir juga lewat SNI (DPI yang membaca
  * nama situs di TLS ClientHello), DNS saja tidak cukup dan tetap perlu
  * VPN beneran / 1.1.1.1 WARP. Sejauh bukti yang ada (sertifikat
  * *.ioh.co.id = halaman blokir DNS), blokirnya masih DNS saja.
+ * Dan blokir DNS — AdGuard sekalipun — tidak bisa menghentikan iklan
+ * yang domainnya SAMA dengan host videonya, atau iklan yang disisipkan
+ * langsung ke dalam stream video. Itu batas cara DNS, bukan bug.
  */
 object DnsVpnController {
     private val _isRunning = MutableStateFlow(false)
@@ -95,17 +106,19 @@ class DnsVpnService : VpnService() {
         const val ACTION_STOP = "com.example.vpn.STOP"
         private const val NOTIF_ID = 1001
         private const val CHANNEL_ID = "zyegram_vpn"
-        private const val DNS_IP_1 = "1.1.1.1"
-        private const val DNS_IP_2 = "1.0.0.1"
+        // Server DNS AdGuard (Default = blokir iklan/tracker/malware).
+        private const val DNS_IP_1 = "94.140.14.14"
+        private const val DNS_IP_2 = "94.140.15.15"
     }
 
     @Volatile
     private var running = false
     private var tun: ParcelFileDescriptor? = null
 
-    // Client DoH — DNS-nya di-hardcode ke 8.8.8.8 / 8.8.4.4 supaya
-    // request DoH ini TIDAK perlu lookup sistem (yang justru masuk
-    // ke tunnel dan muter balik).
+    // Client DoH — IP server DNS di-hardcode supaya request DoH ini
+    // TIDAK perlu lookup sistem (yang justru masuk ke tunnel dan
+    // muter balik). AdGuard dulu (blokir iklan server-side), Google
+    // sebagai cadangan kalau AdGuard tidak bisa dijangkau.
     private val dohClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -114,10 +127,23 @@ class DnsVpnService : VpnService() {
             // dipakai sebagai lambda — harus object : Dns.
             .dns(object : Dns {
                 override fun lookup(hostname: String): List<InetAddress> {
-                    return listOf(
-                        InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 8, 8)),
-                        InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 4, 4)),
-                    )
+                    return when (hostname) {
+                        "dns.adguard-dns.com" -> listOf(
+                            InetAddress.getByAddress(
+                                "dns.adguard-dns.com",
+                                byteArrayOf(94, 140.toByte(), 14, 14),
+                            ),
+                            InetAddress.getByAddress(
+                                "dns.adguard-dns.com",
+                                byteArrayOf(94, 140.toByte(), 15, 15),
+                            ),
+                        )
+                        "dns.google" -> listOf(
+                            InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 8, 8)),
+                            InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 4, 4)),
+                        )
+                        else -> Dns.SYSTEM.lookup(hostname)
+                    }
                 }
             })
             .build()
@@ -144,16 +170,16 @@ class DnsVpnService : VpnService() {
                 CHANNEL_ID,
                 "VPN Anti-Blokir",
                 NotificationManager.IMPORTANCE_LOW,
-            ).apply { description = "DNS dialihkan ke 1.1.1.1 supaya situs yang diblokir provider bisa dibuka." }
+            ).apply { description = "DNS dialihkan ke AdGuard DNS supaya situs yang diblokir provider bisa dibuka dan iklan diblokir." }
             manager.createNotificationChannel(channel)
         }
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("VPN Anti-Blokir aktif")
             .setContentText(
                 if (DnsVpnController.isAdBlockOn.value)
-                    "DNS via 1.1.1.1 (DoH) + Ad Blocker — Nekopoi bisa dibuka tanpa VPN beneran."
+                    "DNS via AdGuard (dns.adguard-dns.com) + Ad Blocker — Nekopoi bisa dibuka tanpa VPN beneran."
                 else
-                    "DNS via 1.1.1.1 (DoH) — Nekopoi bisa dibuka tanpa VPN beneran."
+                    "DNS via AdGuard (dns.adguard-dns.com) — Nekopoi bisa dibuka tanpa VPN beneran."
             )
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setOngoing(true)
@@ -247,19 +273,29 @@ class DnsVpnService : VpnService() {
     }
 
     private fun forwardViaDoh(query: ByteArray): ByteArray? {
-        val request = Request.Builder()
-            .url("https://dns.google/dns-query")
-            .post(query.toRequestBody("application/dns-message".toMediaType()))
-            .header("Accept", "application/dns-message")
-            .build()
-        return try {
-            dohClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                resp.body?.bytes()?.takeIf { it.isNotEmpty() }
+        // AdGuard dulu (punya blokir iklan server-side), Google sebagai
+        // cadangan kalau AdGuard tidak bisa dijangkau.
+        for (url in listOf(
+            "https://dns.adguard-dns.com/dns-query",
+            "https://dns.google/dns-query",
+        )) {
+            val request = Request.Builder()
+                .url(url)
+                .post(query.toRequestBody("application/dns-message".toMediaType()))
+                .header("Accept", "application/dns-message")
+                .build()
+            try {
+                dohClient.newCall(request).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val bytes = resp.body?.bytes()?.takeIf { it.isNotEmpty() }
+                        if (bytes != null) return bytes
+                    }
+                }
+            } catch (_: Exception) {
+                // Coba endpoint berikutnya.
             }
-        } catch (_: Exception) {
-            null
         }
+        return null
     }
 
     // Bangun paket IPv4 + UDP jawaban: IP src/dst dibalik, UDP dari
