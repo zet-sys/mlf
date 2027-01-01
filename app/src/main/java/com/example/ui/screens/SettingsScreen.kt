@@ -129,6 +129,7 @@ fun SettingsScreen(
     onShowStartupToasts: () -> Unit = {},
     authState: AuthState = AuthState.LoggedOut,
     onOpenOwnerPanel: () -> Unit = {},
+    onOpenAccountManage: () -> Unit = {},
     onLogout: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -213,6 +214,7 @@ fun SettingsScreen(
                                     if (loggedIn.isOwner) {
                                         Button({ onOpenOwnerPanel() }) { Text("Panel Owner") }
                                     }
+                                    Button({ onOpenAccountManage() }) { Text("Kelola Akun") }
                                     OutlinedButton({ onLogout() }) { Text("Keluar") }
                                 }
                             } else {

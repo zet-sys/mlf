@@ -76,6 +76,7 @@ private val tools = listOf(
     Tool("translate", "Online", "Penerjemah", "Indonesia dan Inggris", Icons.Rounded.Translate),
     Tool("currency", "Online", "Kurs Mata Uang", "Konversi mata uang", Icons.Rounded.CurrencyExchange),
     Tool("qr", "Online", "Pembuat QR", "Buat dan simpan kode QR", Icons.Rounded.QrCode),
+    Tool("chat", "Online", "Chat Global", "Ngobrol bareng semua user aplikasi", Icons.Rounded.Forum),
     Tool("short", "Online", "Pemendek Link", "Persingkat URL panjang", Icons.Rounded.Link),
     Tool("wiki", "Online", "Wikipedia", "Ringkasan artikel", Icons.Rounded.MenuBook),
     Tool("ip", "Online", "Cek IP", "IP dan provider kamu", Icons.Rounded.Public),
@@ -337,6 +338,7 @@ fun ToolsScreen(searchContent: @Composable () -> Unit) {
             "nick" -> NickTool()
             "pass" -> PasswordTool()
             "nekopoi" -> NekopoiTool()
+            "chat" -> GlobalChatScreen()
             else -> {
                 ScrollableTabRow(
                     selectedTabIndex = ToolsNav.category,
