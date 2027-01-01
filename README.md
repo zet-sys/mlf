@@ -627,3 +627,30 @@ jaringan biasa, bukan lewat tunnel. Pelajaran: setiap kali IP
 endpoint DoH masuk ke dalam route /32 VPN, socket upstream-nya
 WAJIB di-protect. (Waktu DNS-nya masih 1.1.1.1, bug ini tidak muncul
 karena DoH-nya ke dns.google/8.8.8.8 yang tidak ada di route.)
+
+## Chat Global + Kelola Akun (2027-01-02)
+
+- **Chat Global** (Tools > Online > Chat Global): ngobrol bareng
+  semua user aplikasi. Pesan tersimpan di Supabase
+  (`global_chat_messages`), diambil ulang tiap 4 detik (polling).
+  Bisa kirim (max 500 karakter, 1 pesan / 3 detik), balas pesan
+  (tahan pesan > Balas), hapus pesan sendiri (tahan pesan > Hapus);
+  owner boleh hapus pesan siapa pun. Tidak ada filter kata otomatis
+  — owner menghapus manual.
+- **Kelola Akun** (Settings > Akun > Kelola Akun):
+  - Ubah kata sandi (verifikasi kata sandi lama di server).
+  - Perpanjang masa aktif: pilih durasi (7 hari, 30 hari, 3 bulan,
+    6 bulan, 1 tahun, atau jumlah sendiri hari/bulan/tahun),
+    lihat tanggal habis yang baru, lalu ajukan ke owner.
+    Permintaan muncul di Panel Owner (bagian "Permintaan
+    Perpanjang"); owner menyetujui dengan extend_account yang
+    sudah ada. Pembayaran diurus di luar aplikasi (chat owner).
+- **WAJIB sebelum dipakai:** jalankan
+  `project/supabase_chat_account.sql` di Supabase SQL Editor
+  (sekali saja). File itu membuat tabel `global_chat_messages`
+  + `extend_requests` dan fungsi RPC `delete_chat_message`,
+  `change_password`, `request_extension`, `my_extend_request`,
+  `list_extend_requests`, `decide_extend_request`. SQL-nya
+  mengasumsikan tabel akun bernama `accounts` dengan kolom
+  username / password_hash (bcrypt pgcrypto) / plan /
+  expires_at / created_at / status — sesuaikan kalau beda.

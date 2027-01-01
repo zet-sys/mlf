@@ -269,6 +269,7 @@ private fun MlFinderApp(
     val authState by authViewModel.state.collectAsStateWithLifecycle()
     val authed = authState is AuthState.LoggedIn
     var showOwnerPanel by rememberSaveable { mutableStateOf(false) }
+    var showAccountManage by rememberSaveable { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
@@ -319,6 +320,7 @@ private fun MlFinderApp(
     }
 
     if (showOwnerPanel) BackHandler { showOwnerPanel = false }
+    if (showAccountManage) BackHandler { showAccountManage = false }
 
     when {
         subScreen != SubScreen.NONE -> BackHandler { viewModel.navigateBackSubScreen() }
@@ -623,6 +625,7 @@ private fun MlFinderApp(
                                     onShowStartupToasts = onOpenStartupToasts,
                                     authState = authState,
                                     onOpenOwnerPanel = { showOwnerPanel = true },
+                                    onOpenAccountManage = { showAccountManage = true },
                                     onLogout = { authViewModel.logout() },
                                 )
                             }
@@ -653,6 +656,11 @@ private fun MlFinderApp(
             AuthScreen(authViewModel = authViewModel)
         } else if (showOwnerPanel) {
             OwnerPanelScreen(authViewModel = authViewModel, onClose = { showOwnerPanel = false })
+        } else if (showAccountManage) {
+            com.example.ui.screens.AccountManageScreen(
+                authState = authState,
+                onClose = { showAccountManage = false },
+            )
         }
     }
 }

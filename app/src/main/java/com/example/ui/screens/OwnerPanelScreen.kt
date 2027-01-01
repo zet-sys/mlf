@@ -46,13 +46,17 @@ import com.example.ui.components.LocalNavSpace
 @Composable
 fun OwnerPanelScreen(authViewModel: AuthViewModel, onClose: () -> Unit) {
     val accounts by authViewModel.accounts.collectAsStateWithLifecycle()
+    val requests by authViewModel.extendRequests.collectAsStateWithLifecycle()
     val busy by authViewModel.busy.collectAsStateWithLifecycle()
     val message by authViewModel.ownerMessage.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     val pending = accounts.filter { it.isPending }
     val active = accounts.filter { !it.isPending }
 
-    LaunchedEffect(Unit) { authViewModel.loadAccounts() }
+    LaunchedEffect(Unit) {
+        authViewModel.loadAccounts()
+        authViewModel.loadExtendRequests()
+    }
 
     if (confirmDelete != null) {
         AlertDialog(
@@ -108,6 +112,46 @@ fun OwnerPanelScreen(authViewModel: AuthViewModel, onClose: () -> Unit) {
                     Text("Menunggu Aktivasi (${pending.size})", style = MaterialTheme.typography.titleMedium)
                     IconButton({ authViewModel.loadAccounts() }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Muat ulang")
+                    }
+                }
+            }
+            // Permintaan perpanjang dari user (Kelola Akun > Perpanjang).
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Permintaan Perpanjang (${requests.size})", style = MaterialTheme.typography.titleMedium)
+                    IconButton({ authViewModel.loadExtendRequests() }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Muat ulang permintaan")
+                    }
+                }
+                if (requests.isEmpty()) {
+                    Text(
+                        "Tidak ada permintaan perpanjang yang menunggu.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(requests, key = { it.id }) { req ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(req.username, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Minta perpanjang ${durationLabel(req.unit, req.count)} · diajukan ${formatExpiry(req.createdAtMillis)}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                { authViewModel.approveExtendRequest(req) },
+                                enabled = !busy,
+                            ) { Text("Setujui") }
+                            FilledTonalButton(
+                                { authViewModel.rejectExtendRequest(req) },
+                                enabled = !busy,
+                            ) { Text("Tolak") }
+                        }
                     }
                 }
             }

@@ -7,10 +7,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.ui.screens.AccountRow
+import com.example.ui.screens.ExtendRequest
 import com.example.ui.screens.SupabaseRealtime
 import com.example.ui.screens.accountFromJson
 import com.example.ui.screens.accountsFromArray
+import com.example.ui.screens.decideExtendRequest
+import com.example.ui.screens.durationLabel
 import com.example.ui.screens.formatExpiry
+import com.example.ui.screens.listExtendRequests
 import com.example.ui.screens.planLabel
 import com.example.ui.screens.supabaseRpcArray
 import com.example.ui.screens.supabaseRpcObject
@@ -48,6 +52,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _accounts = MutableStateFlow<List<AccountRow>>(emptyList())
     val accounts: StateFlow<List<AccountRow>> = _accounts
+
+    // Permintaan perpanjang dari user (owner saja).
+    private val _extendRequests = MutableStateFlow<List<ExtendRequest>>(emptyList())
+    val extendRequests: StateFlow<List<ExtendRequest>> = _extendRequests
 
     private val _ownerMessage = MutableStateFlow<String?>(null)
     val ownerMessage: StateFlow<String?> = _ownerMessage
@@ -357,6 +365,56 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearOwnerMessage() {
         _ownerMessage.value = null
+    }
+
+    fun loadExtendRequests() {
+        val pass = requireOwnerPassword() ?: return
+        viewModelScope.launch {
+            runCatching { listExtendRequests(pass) }
+                .onSuccess { _extendRequests.value = it }
+                .onFailure { _ownerMessage.value = it.message ?: "Gagal memuat permintaan perpanjang" }
+        }
+    }
+
+    /** Setujui permintaan perpanjang: panggil extend_account yang
+     *  sudah ada, lalu tandai permintaan selesai. */
+    fun approveExtendRequest(req: ExtendRequest) {
+        val pass = requireOwnerPassword() ?: return
+        viewModelScope.launch {
+            _busy.value = true
+            try {
+                val json = supabaseRpcObject(
+                    "extend_account",
+                    JSONObject()
+                        .put("p_username", req.username)
+                        .put("p_unit", req.unit)
+                        .put("p_count", req.count)
+                        .put("p_owner_password", pass),
+                )
+                decideExtendRequest(req.id, true, pass)
+                _ownerMessage.value = "Perpanjang ${req.username} disetujui (${json.optString("plan")}, sampai ${formatExpiry(json.optLong("expires_at"))})"
+                loadAccounts()
+                loadExtendRequests()
+            } catch (e: Exception) {
+                _ownerMessage.value = e.message ?: "Gagal menyetujui"
+            }
+            _busy.value = false
+        }
+    }
+
+    fun rejectExtendRequest(req: ExtendRequest) {
+        val pass = requireOwnerPassword() ?: return
+        viewModelScope.launch {
+            _busy.value = true
+            try {
+                decideExtendRequest(req.id, false, pass)
+                _ownerMessage.value = "Permintaan perpanjang ${req.username} ditolak"
+                loadExtendRequests()
+            } catch (e: Exception) {
+                _ownerMessage.value = e.message ?: "Gagal menolak"
+            }
+            _busy.value = false
+        }
     }
 
     class Factory(private val app: Application) : ViewModelProvider.Factory {
