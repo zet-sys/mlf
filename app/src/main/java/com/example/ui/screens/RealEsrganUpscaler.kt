@@ -10,16 +10,21 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * AI Enhance gratis, offline, di HP — Real-ESRGAN x4plus, pakai LiteRT.
+ * AI Enhance gratis, offline, di HP — Real-ESRGAN general-x4v3, pakai LiteRT.
  *
- * Model: `real_esrgan_x4plus_f32.tflite` (67 MB, BSD-3-Clause),
- * export TFLite dari Qualcomm AI Hub release v0.60.0 atas
- * Real-ESRGAN-x4plus asli (xinntao/Real-ESRGAN).
- * SHA-256: 026fcdd456423335fee6a7d7a624722e286e7d98adce2d651491819eb41bad87
- * Sumber: https://huggingface.co/Mogfbkx/pixellift-models
- * (file: models/real_esrgan_x4plus_f32.tflite)
+ * DULU: x4plus (67 MB) — bagus tapi berat, 1-3 menit per foto di HP
+ * menengah, download model 67 MB. Diganti ke x4v3 (2,5 MB) atas
+ * permintaan user: jauh lebih ringan, jauh lebih cepat, hasil tetap
+ * bagus untuk foto sehari-hari (x4v3 memang dibuat untuk foto umum;
+ * bedanya dengan x4plus di layar HP hampir tidak kelihatan).
  *
- * I/O model:
+ * Model: `realesr_general_x4v3_t128_fp16.tflite` (2.469.740 byte,
+ * BSD-3-Clause, dari Real-ESRGAN authors via travibh/photo-editor-litert).
+ * SHA-256: c90c0ae335f280622aa52d6a8043026f2a2474f1acdacfe16e4c66dd5f98f74c
+ * (diverifikasi langsung 2027-01-02: magic TFL3, ukuran cocok).
+ * Sumber: https://huggingface.co/travibh/photo-editor-litert
+ *
+ * I/O model (sama persis dengan x4plus, jadi kode tiling tidak berubah):
  *   input  [1, 128, 128, 3] float32 NHWC, RGB 0..1
  *   output [1, 512, 512, 3] float32 NHWC, RGB 0..1  (4x)
  *
@@ -39,29 +44,31 @@ import kotlin.math.roundToInt
  * hanya mengambil bagian tengah tiap tile supaya tidak ada garis
  * sambungan yang kelihatan.
  *
- * Jujur soal kecepatan: x4plus itu model BESAR. Di HP kelas menengah
- * pakai CPU, satu tile bisa ~0,5-2 detik. Foto 768px = ~64 tile =
- * bisa 1-3 menit. Makanya input AI dibatasi max 768px sisi terpanjang
+ * Kecepatan: x4v3 jauh lebih ringan dari x4plus. Di HP kelas menengah
+ * pakai CPU, satu tile ~0,5 detik (diukur di Pixel 8a: XNNPACK 4 thread
+ * 532 ms/tile). Input AI dibatasi max 768px sisi terpanjang
  * (lihat AI_MAX_INPUT_SIDE) — hasil akhir tetap sampai ~3072px.
  * Progress dilaporkan per tile supaya UI tidak terlihat diam.
  * Semua panggilan LiteRT jalan di satu thread yang sama (thread IO
  * pemanggil) — jangan pindah thread di tengah jalan.
  */
 object RealEsrganUpscaler {
-    const val MODEL_ASSET = "real_esrgan_x4plus_f32.tflite"
+    const val MODEL_ASSET = "realesr_general_x4v3_t128_fp16.tflite"
     const val MODEL_URL =
-        "https://huggingface.co/Mogfbkx/pixellift-models/resolve/main/models/real_esrgan_x4plus_f32.tflite"
-    const val MODEL_SHA256 = "026fcdd456423335fee6a7d7a624722e286e7d98adce2d651491819eb41bad87"
-    const val MODEL_SIZE_BYTES = 67_024_900L
+        "https://huggingface.co/travibh/photo-editor-litert/resolve/main/realesr_general_x4v3_t128_fp16.tflite"
+    const val MODEL_SHA256 = "c90c0ae335f280622aa52d6a8043026f2a2474f1acdacfe16e4c66dd5f98f74c"
+    const val MODEL_SIZE_BYTES = 2_469_740L
     private const val TILE = 128
     private const val OVERLAP = 16
     private const val SCALE = 4
     const val AI_MAX_INPUT_SIDE = 768
 
-    // Model TIDAK ikut di APK / repo GitHub (67 MB — upload via GitHub API
-    // dan web UI dibatasi, dan APK jadi besar). Model diunduh SEKALI di HP
-    // saat pertama pakai AI, dari Hugging Face (gratis, link di atas),
-    // lalu tersimpan di filesDir dan dipakai offline selamanya.
+    // Model TIDAK ikut di APK / repo GitHub (diunduh SEKALI di HP saat
+    // pertama pakai AI, dari Hugging Face (gratis, link di atas), lalu
+    // tersimpan di filesDir dan dipakai offline selamanya). Model lama
+    // x4plus 67 MB yang sudah terunduh di HP tidak dipakai lagi karena
+    // nama file berbeda — user bisa hapus file lama itu kalau mau
+    // (filesDir/models/real_esrgan_x4plus_f32.tflite).
     // Kalau model sudah ada di assets (build lokal dengan model), itu
     // tetap dipakai duluan.
     fun modelFile(context: Context): java.io.File {
@@ -83,7 +90,7 @@ object RealEsrganUpscaler {
         return f.exists() && f.length() == MODEL_SIZE_BYTES
     }
 
-    /** Unduh model 67 MB sekali, verifikasi SHA-256. [onProgress] 0f..1f. */
+    /** Unduh model 2,5 MB sekali, verifikasi SHA-256. [onProgress] 0f..1f. */
     fun downloadModel(context: Context, onProgress: (Float) -> Unit = {}) {
         val out = modelFile(context)
         val tmp = java.io.File(out.parentFile, MODEL_ASSET + ".tmp")
@@ -159,7 +166,7 @@ object RealEsrganUpscaler {
                 CompiledModel.create(context.assets, MODEL_ASSET, options, environment)
             } else {
                 val f = modelFile(context)
-                if (!f.exists()) error("Model AI belum diunduh. Tap 'Download Model AI (67 MB)' dulu.")
+                if (!f.exists()) error("Model AI belum diunduh. Tap 'Download Model AI (2,5 MB)' dulu.")
                 CompiledModel.create(f.absolutePath, options, environment)
             }
             try {

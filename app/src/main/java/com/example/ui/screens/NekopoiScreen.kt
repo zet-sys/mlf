@@ -390,7 +390,7 @@ private fun NekopoiPlayer(m3u8Url: String) {
         if (player.currentMediaItem?.localConfiguration?.uri.toString() != m3u8Url) {
             player.setMediaItem(MediaItem.fromUri(m3u8Url))
             player.prepare()
-            play()
+            player.play()
         }
     }
     DisposableEffect(Unit) {

@@ -172,7 +172,7 @@ fun EnhanceTool() {
         "Enhance offline di HP — tanpa server, tanpa internet, selalu jalan.",
         style = MaterialTheme.typography.bodySmall,
     )
-    // Mode: AI Real-ESRGAN x4plus (67 MB, gratis, di HP) atau Offline cepat.
+    // Mode: AI Real-ESRGAN x4v3 (2,5 MB, gratis, di HP) atau Offline cepat.
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
             selected = useAi,
@@ -188,14 +188,14 @@ fun EnhanceTool() {
     }
     if (!aiAvailable) {
         Text(
-            "Model AI (67 MB) belum ada di HP. Unduh sekali dari Hugging Face (gratis), " +
+            "Model AI (2,5 MB) belum ada di HP. Unduh sekali dari Hugging Face (gratis), " +
                 "lalu tersimpan dan dipakai offline selamanya. APK tetap kecil karena model tidak ikut di APK.",
             style = MaterialTheme.typography.bodySmall,
         )
         OutlinedButton(
             onClick = {
                 busy = true
-                status = "Mengunduh model AI (67 MB)..."
+                status = "Mengunduh model AI (2,5 MB)..."
                 scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
@@ -213,10 +213,10 @@ fun EnhanceTool() {
             },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (busy) "Mengunduh... ${(progress * 100).toInt()}%" else "Download Model AI (67 MB)") }
+        ) { Text(if (busy) "Mengunduh... ${(progress * 100).toInt()}%" else "Download Model AI (2,5 MB)") }
     } else if (useAi) {
         Text(
-            "AI 4x gratis (model 67 MB, sudah di dalam APK). Foto di-downscale dulu ke max 768px, " +
+            "AI 4x gratis (model 2,5 MB, ringan). Foto di-downscale dulu ke max 768px, " +
                 "hasil akhir sampai ~3072px. Di HP kentang bisa 1-3 menit — jangan tutup aplikasi.",
             style = MaterialTheme.typography.bodySmall,
         )
