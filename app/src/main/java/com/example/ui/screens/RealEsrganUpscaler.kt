@@ -2,39 +2,50 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.graphics.Bitmap
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import com.google.ai.edge.litert.Accelerator
+import com.google.ai.edge.litert.CompiledModel
+import com.google.ai.edge.litert.Environment
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import org.tensorflow.lite.Interpreter
 
 /**
- * AI Enhance gratis, offline, di HP — Real-ESRGAN x4plus.
+ * AI Enhance gratis, offline, di HP — Real-ESRGAN x4plus, pakai LiteRT.
  *
  * Model: `real_esrgan_x4plus_f32.tflite` (67 MB, BSD-3-Clause),
  * export TFLite dari Qualcomm AI Hub release v0.60.0 atas
  * Real-ESRGAN-x4plus asli (xinntao/Real-ESRGAN).
- * SHA-256 file di assets: 026fcdd456423335fee6a7d7a624722e286e7d98adce2d651491819eb41bad87
+ * SHA-256: 026fcdd456423335fee6a7d7a624722e286e7d98adce2d651491819eb41bad87
  * Sumber: https://huggingface.co/Mogfbkx/pixellift-models
  * (file: models/real_esrgan_x4plus_f32.tflite)
  *
- * I/O model (dari manifest repo itu):
+ * I/O model:
  *   input  [1, 128, 128, 3] float32 NHWC, RGB 0..1
  *   output [1, 512, 512, 3] float32 NHWC, RGB 0..1  (4x)
+ *
+ * Kenapa LiteRT, bukan tensorflow-lite lama?
+ * TFLite lama (`org.tensorflow:tensorflow-lite`) di AGP 9 gagal di
+ * `processDebugMainManifest`: "Namespace 'org.tensorflow.lite' is used
+ * in multiple modules" — `tensorflow-lite` dan transitifnya
+ * `tensorflow-lite-api` pakai namespace yang sama. Naik ke 2.16.1
+ * dan `android.uniquePackageNames=false` tetap gagal di run #33-#35.
+ * LiteRT (`com.google.ai.edge.litert:litert:2.4.1`) adalah penerus
+ * resmi TFLite, dan versi 2.4.1 mendeklarasikan namespace yang
+ * berbeda untuk `litert` vs `litert-api`, jadi AGP 9 bisa build.
+ * API-nya CompiledModel + TensorBuffer (bukan Interpreter lama).
  *
  * Cara pakai: foto dipotong jadi tile 128x128 yang tumpang tindih
  * (overlap 16px), tiap tile di-AI-kan, lalu disambung lagi dengan
  * hanya mengambil bagian tengah tiap tile supaya tidak ada garis
  * sambungan yang kelihatan.
  *
- * Jujur soal kecepatan: x4plus itu model BESAR (67 MB, jauh lebih
- * berat dari x4v3 yang 2,5 MB). Di HP kelas menengah pakai CPU,
- * satu tile bisa ~0,5-2 detik. Foto 768px = ~64 tile = bisa
- * 1-3 menit. Makanya input AI dibatasi max 768px sisi terpanjang
+ * Jujur soal kecepatan: x4plus itu model BESAR. Di HP kelas menengah
+ * pakai CPU, satu tile bisa ~0,5-2 detik. Foto 768px = ~64 tile =
+ * bisa 1-3 menit. Makanya input AI dibatasi max 768px sisi terpanjang
  * (lihat AI_MAX_INPUT_SIDE) — hasil akhir tetap sampai ~3072px.
- * Kalau pakai GPU delegate dan HP-nya mendukung, jauh lebih cepat.
  * Progress dilaporkan per tile supaya UI tidak terlihat diam.
+ * Semua panggilan LiteRT jalan di satu thread yang sama (thread IO
+ * pemanggil) — jangan pindah thread di tengah jalan.
  */
 object RealEsrganUpscaler {
     const val MODEL_ASSET = "real_esrgan_x4plus_f32.tflite"
@@ -58,11 +69,16 @@ object RealEsrganUpscaler {
         return java.io.File(dir, MODEL_ASSET)
     }
 
-    fun isAvailable(context: Context): Boolean {
-        try {
-            context.assets.open(MODEL_ASSET).use { if (it.available() > 0) return true }
+    private fun hasAssetModel(context: Context): Boolean {
+        return try {
+            context.assets.open(MODEL_ASSET).use { it.available() > 0 }
         } catch (_: Exception) {
+            false
         }
+    }
+
+    fun isAvailable(context: Context): Boolean {
+        if (hasAssetModel(context)) return true
         val f = modelFile(context)
         return f.exists() && f.length() == MODEL_SIZE_BYTES
     }
@@ -101,34 +117,6 @@ object RealEsrganUpscaler {
         }
     }
 
-    private fun loadModelBytes(context: Context): ByteArray {
-        // 1) assets (build lokal), 2) file unduhan di filesDir.
-        try {
-            context.assets.open(MODEL_ASSET).use { return it.readBytes() }
-        } catch (_: Exception) {
-        }
-        val f = modelFile(context)
-        if (f.exists()) return f.readBytes()
-        error("Model AI belum diunduh. Tap 'Download Model AI (67 MB)' dulu.")
-    }
-
-    private fun loadInterpreter(context: Context): Interpreter {
-        val bytes = loadModelBytes(context)
-        val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-        buffer.put(bytes)
-        buffer.rewind()
-        // CPU saja (XNNPACK). tensorflow-lite-gpu sengaja TIDAK dipakai:
-        // AAR-nya mendeklarasikan namespace yang sama dengan tensorflow-lite
-        // (org.tensorflow.lite) sehingga manifest merger gagal di GitHub
-        // Actions: "Namespace 'org.tensorflow.lite' is used in multiple
-        // modules and/or libraries". CPU lebih lambat, tapi build jalan.
-        val options = Interpreter.Options().apply {
-            numThreads = max(2, min(4, Runtime.getRuntime().availableProcessors()))
-            setUseXNNPACK(true)
-        }
-        return Interpreter(buffer, options)
-    }
-
     /**
      * Upscale AI 4x. [onProgress] dipanggil dengan 0f..1f.
      * Input yang lebih besar dari AI_MAX_INPUT_SIDE di-downscale dulu
@@ -164,72 +152,84 @@ object RealEsrganUpscaler {
         val total = tilesX * tilesY
         var done = 0
 
-        val interpreter = loadInterpreter(context)
+        val environment = Environment.create()
         try {
-            val inBuffer = ByteBuffer.allocateDirect(TILE * TILE * 3 * 4).order(ByteOrder.nativeOrder())
-            val outBuffer = ByteBuffer.allocateDirect(TILE * SCALE * TILE * SCALE * 3 * 4).order(ByteOrder.nativeOrder())
-            val inFloats = FloatArray(TILE * TILE * 3)
-            val outFloats = FloatArray(TILE * SCALE * TILE * SCALE * 3)
-
-            for (ty in 0 until tilesY) {
-                for (tx in 0 until tilesX) {
-                    val x0 = min(tx * stride, max(0, w - TILE))
-                    val y0 = min(ty * stride, max(0, h - TILE))
-                    // Isi tile (padding tepi dengan piksel terdekat kalau di ujung)
-                    var idx = 0
-                    for (y in 0 until TILE) {
-                        val sy = (y0 + y).coerceIn(0, h - 1)
-                        for (x in 0 until TILE) {
-                            val sx = (x0 + x).coerceIn(0, w - 1)
-                            val px = inPixels[sy * w + sx]
-                            inFloats[idx++] = ((px ushr 16) and 0xFF) / 255f
-                            inFloats[idx++] = ((px ushr 8) and 0xFF) / 255f
-                            inFloats[idx++] = (px and 0xFF) / 255f
-                        }
-                    }
-                    inBuffer.rewind()
-                    inBuffer.asFloatBuffer().put(inFloats)
-                    outBuffer.rewind()
-                    interpreter.run(inBuffer, outBuffer)
-                    outBuffer.rewind()
-                    outBuffer.asFloatBuffer().get(outFloats)
-
-                    // Tulis hanya bagian tengah tile ke output (buang overlap,
-                    // kecuali di tepi foto) supaya sambungan tidak kelihatan.
-                    val cropLeft = if (tx == 0) 0 else OVERLAP
-                    val cropTop = if (ty == 0) 0 else OVERLAP
-                    val cropRight = if (tx == tilesX - 1) TILE else TILE - OVERLAP
-                    val cropBottom = if (ty == tilesY - 1) TILE else TILE - OVERLAP
-                    // Tiap piksel input (ox,oy) di tile -> blok 4x4 di output,
-                    // mulai dari (ox*4, oy*4) di tile output 512x512, dan
-                    // posisi globalnya ((x0+ox)*4, (y0+oy)*4).
-                    for (oy in cropTop until cropBottom) {
-                        for (ox in cropLeft until cropRight) {
-                            val baseOutX = (x0 + ox) * SCALE
-                            val baseOutY = (y0 + oy) * SCALE
-                            val oBaseX = ox * SCALE
-                            val oBaseY = oy * SCALE
-                            for (dy in 0 until SCALE) {
-                                for (dx in 0 until SCALE) {
-                                    val pxOutX = baseOutX + dx
-                                    val pxOutY = baseOutY + dy
-                                    if (pxOutX >= outW || pxOutY >= outH) continue
-                                    val fIdx = ((oBaseY + dy) * (TILE * SCALE) + (oBaseX + dx)) * 3
-                                    val r = (outFloats[fIdx].coerceIn(0f, 1f) * 255f).roundToInt()
-                                    val g = (outFloats[fIdx + 1].coerceIn(0f, 1f) * 255f).roundToInt()
-                                    val b = (outFloats[fIdx + 2].coerceIn(0f, 1f) * 255f).roundToInt()
-                                    outPixels[pxOutY * outW + pxOutX] =
-                                        (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            val options = CompiledModel.Options(Accelerator.CPU)
+            val model = if (hasAssetModel(context)) {
+                CompiledModel.create(context.assets, MODEL_ASSET, options, environment)
+            } else {
+                val f = modelFile(context)
+                if (!f.exists()) error("Model AI belum diunduh. Tap 'Download Model AI (67 MB)' dulu.")
+                CompiledModel.create(f.absolutePath, options, environment)
+            }
+            try {
+                val inputBuffers = model.createInputBuffers()
+                val outputBuffers = model.createOutputBuffers()
+                try {
+                    val inFloats = FloatArray(TILE * TILE * 3)
+                    for (ty in 0 until tilesY) {
+                        for (tx in 0 until tilesX) {
+                            val x0 = min(tx * stride, max(0, w - TILE))
+                            val y0 = min(ty * stride, max(0, h - TILE))
+                            // Isi tile (padding tepi dengan piksel terdekat kalau di ujung)
+                            var idx = 0
+                            for (y in 0 until TILE) {
+                                val sy = (y0 + y).coerceIn(0, h - 1)
+                                for (x in 0 until TILE) {
+                                    val sx = (x0 + x).coerceIn(0, w - 1)
+                                    val px = inPixels[sy * w + sx]
+                                    inFloats[idx++] = ((px ushr 16) and 0xFF) / 255f
+                                    inFloats[idx++] = ((px ushr 8) and 0xFF) / 255f
+                                    inFloats[idx++] = (px and 0xFF) / 255f
                                 }
                             }
+                            inputBuffers[0].writeFloat(inFloats)
+                            model.run(inputBuffers, outputBuffers)
+                            val outFloats = outputBuffers[0].readFloat()
+
+                            // Tulis hanya bagian tengah tile ke output (buang overlap,
+                            // kecuali di tepi foto) supaya sambungan tidak kelihatan.
+                            val cropLeft = if (tx == 0) 0 else OVERLAP
+                            val cropTop = if (ty == 0) 0 else OVERLAP
+                            val cropRight = if (tx == tilesX - 1) TILE else TILE - OVERLAP
+                            val cropBottom = if (ty == tilesY - 1) TILE else TILE - OVERLAP
+                            // Tiap piksel input (ox,oy) di tile -> blok 4x4 di output,
+                            // mulai dari (ox*4, oy*4) di tile output 512x512, dan
+                            // posisi globalnya ((x0+ox)*4, (y0+oy)*4).
+                            for (oy in cropTop until cropBottom) {
+                                for (ox in cropLeft until cropRight) {
+                                    val baseOutX = (x0 + ox) * SCALE
+                                    val baseOutY = (y0 + oy) * SCALE
+                                    val oBaseX = ox * SCALE
+                                    val oBaseY = oy * SCALE
+                                    for (dy in 0 until SCALE) {
+                                        for (dx in 0 until SCALE) {
+                                            val pxOutX = baseOutX + dx
+                                            val pxOutY = baseOutY + dy
+                                            if (pxOutX >= outW || pxOutY >= outH) continue
+                                            val fIdx = ((oBaseY + dy) * (TILE * SCALE) + (oBaseX + dx)) * 3
+                                            val r = (outFloats[fIdx].coerceIn(0f, 1f) * 255f).roundToInt()
+                                            val g = (outFloats[fIdx + 1].coerceIn(0f, 1f) * 255f).roundToInt()
+                                            val b = (outFloats[fIdx + 2].coerceIn(0f, 1f) * 255f).roundToInt()
+                                            outPixels[pxOutY * outW + pxOutX] =
+                                                (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                                        }
+                                    }
+                                }
+                            }
+                            done++
+                            onProgress(done.toFloat() / total.toFloat())
                         }
                     }
-                    done++
-                    onProgress(done.toFloat() / total.toFloat())
+                } finally {
+                    inputBuffers.forEach { runCatching { it.close() } }
+                    outputBuffers.forEach { runCatching { it.close() } }
                 }
+            } finally {
+                runCatching { model.close() }
             }
         } finally {
-            interpreter.close()
+            runCatching { environment.close() }
         }
         return Bitmap.createBitmap(outPixels, outW, outH, Bitmap.Config.ARGB_8888)
     }

@@ -111,10 +111,12 @@ dependencies {
   implementation(libs.lottie.compose)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
-  // AI Enhance: Real-ESRGAN x4plus (TFLite, gratis/BSD).
-  // HANYA tensorflow-lite, tanpa tensorflow-lite-gpu: AAR GPU mendeklarasikan
-  // namespace org.tensorflow.lite yang sama, manifest merger gagal di CI.
-  implementation(libs.tensorflow.lite)
+  // AI Enhance: Real-ESRGAN x4plus, pakai LiteRT (penerus TFLite).
+  // TFLite lama dihapus total: di AGP 9 manifest merger gagal karena
+  // namespace org.tensorflow.lite dipakai tensorflow-lite dan
+  // tensorflow-lite-api sekaligus. LiteRT 2.4.1 punya namespace
+  // berbeda untuk litert vs litert-api, jadi AGP 9 bisa build.
+  implementation(libs.litert)
   // Nekopoi: pemutar HLS langsung di APK (ExoPlayer / Media3)
   implementation(libs.media3.exoplayer)
   implementation(libs.media3.ui)
