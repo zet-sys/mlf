@@ -42,7 +42,7 @@ object ToolsNav {
 
 private data class Tool(val id: String, val category: String, val title: String, val desc: String, val icon: ImageVector)
 
-private val categories = listOf("Mobile Legends", "Downloader", "Alight Motion", "Image/Video", "Online", "Nekopoi", "Lainnya")
+private val categories = listOf("Mobile Legends", "Downloader", "Alight Motion", "Image/Video", "Online", "Nekopoi", "Roblox", "Lainnya")
 
 private val tools = listOf(
     Tool("search", "Mobile Legends", "Cek Pemain & Skin", "Cari nickname dan lihat koleksi skin MLBB", Icons.Rounded.Search),
@@ -81,6 +81,7 @@ private val tools = listOf(
     Tool("ip", "Online", "Cek IP", "IP dan provider kamu", Icons.Rounded.Public),
     Tool("pass", "Lainnya", "Generator Password", "Buat password acak yang kuat", Icons.Rounded.Password),
     Tool("nekopoi", "Nekopoi", "Nekopoi (18+)", "Cari & tonton video langsung di APK via streampoi HLS", Icons.Rounded.PlayCircle),
+    Tool("roblox", "Roblox", "Buat Akun Roblox", "Daftar akun Roblox di APK, captcha diselesaikan sendiri", Icons.Rounded.PersonAdd),
 )
 
 private fun openPresetEditor(context: Context, link: String? = null, file: File? = null) {
@@ -337,6 +338,7 @@ fun ToolsScreen(searchContent: @Composable () -> Unit) {
             "nick" -> NickTool()
             "pass" -> PasswordTool()
             "nekopoi" -> NekopoiTool()
+            "roblox" -> RobloxTool()
             else -> {
                 ScrollableTabRow(
                     selectedTabIndex = ToolsNav.category,

@@ -527,3 +527,19 @@ dijawab 1.1.1.1 mengembalikan IP Cloudflare asli + sertifikat benar.
 
 Cara pakai: nyalakan tombolnya, izinkan dialog VPN sistem sekali,
 lalu tap "Muat Daftar". Matikan lagi kalau sudah selesai.
+
+## Roblox — Buat Akun Roblox di APK
+
+Kategori baru "Roblox" di Tools (`RobloxScreen.kt`).
+
+Alur resmi Roblox (dicek 2027-01-02): buka
+https://www.roblox.com/createaccount, isi tanggal lahir, username,
+password, gender, lalu Sign Up. Kalau muncul CAPTCHA (Arkose
+FunCaptcha), captcha itu tampil DI DALAM WebView di APK dan user yang
+menyelesaikannya sendiri. Selesai -> Roblox mengarahkan ke /home dan
+tool menampilkan pesan sukses.
+
+Sengaja TIDAK dibuat bot: tidak ada isi form otomatis, tidak ada
+daftar lewat API, tidak ada jasa solver captcha — akun hasil bot akan
+diblokir Roblox. WebView mengaktifkan JavaScript + cookie pihak ketiga
+supaya FunCaptcha (arkoselabs.com / funcaptcha.com) bisa dimuat.
