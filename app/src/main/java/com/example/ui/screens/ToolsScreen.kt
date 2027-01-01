@@ -42,7 +42,7 @@ object ToolsNav {
 
 private data class Tool(val id: String, val category: String, val title: String, val desc: String, val icon: ImageVector)
 
-private val categories = listOf("Mobile Legends", "Downloader", "Alight Motion", "Image/Video", "Lainnya")
+private val categories = listOf("Mobile Legends", "Downloader", "Alight Motion", "Image/Video", "Online", "Nekopoi", "Lainnya")
 
 private val tools = listOf(
     Tool("search", "Mobile Legends", "Cek Pemain & Skin", "Cari nickname dan lihat koleksi skin MLBB", Icons.Rounded.Search),
@@ -52,7 +52,35 @@ private val tools = listOf(
     Tool("am", "Alight Motion", "Edit Preset", "Impor link / XML preset, ganti foto, teks, lagu, lalu export", Icons.Rounded.Movie),
     Tool("finder", "Alight Motion", "Preset Finder", "Cari preset dari link atau judul TikTok", Icons.Rounded.TravelExplore),
     Tool("enhance", "Image/Video", "Enhance Foto", "Perjelas foto 2x / 4x dengan tampilan before after", Icons.Rounded.AutoFixHigh),
+    Tool("compress", "Image/Video", "Kompres Foto", "Perkecil ukuran foto", Icons.Rounded.Compress),
+    Tool("audio", "Image/Video", "Ekstrak Audio", "Ambil suara dari video jadi M4A", Icons.Rounded.MusicNote),
+    Tool("b64", "Lainnya", "Base64", "Encode dan decode teks", Icons.Rounded.Code),
+    Tool("count", "Lainnya", "Penghitung Teks", "Hitung kata, karakter, dan baris", Icons.Rounded.FormatListNumbered),
+    Tool("disc", "Lainnya", "Kalkulator Diskon", "Hitung harga setelah diskon", Icons.Rounded.Percent),
+    Tool("pick", "Lainnya", "Pengacak Pilihan", "Pilih acak dari daftar", Icons.Rounded.Casino),
+    Tool("watch", "Lainnya", "Stopwatch", "Hitung waktu", Icons.Rounded.Timer),
+    Tool("torch", "Lainnya", "Senter", "Nyalakan flash HP", Icons.Rounded.FlashlightOn),
+    Tool("device", "Lainnya", "Info HP", "Model, Android, dan penyimpanan", Icons.Rounded.PhoneAndroid),
+    Tool("pdf", "Image/Video", "Foto ke PDF", "Gabungkan foto jadi satu PDF", Icons.Rounded.PictureAsPdf),
+    Tool("frame", "Image/Video", "Ambil Frame Video", "Simpan satu gambar dari video", Icons.Rounded.Image),
+    Tool("unit", "Lainnya", "Konversi Satuan", "Panjang, berat, suhu, data", Icons.Rounded.SwapHoriz),
+    Tool("hash", "Lainnya", "Hash Teks", "MD5, SHA-1, SHA-256", Icons.Rounded.Tag),
+    Tool("morse", "Lainnya", "Kode Morse", "Teks ke morse dan sebaliknya", Icons.Rounded.Sensors),
+    Tool("color", "Lainnya", "Pemilih Warna", "Campur warna, salin HEX", Icons.Rounded.Palette),
+    Tool("split", "Lainnya", "Patungan", "Bagi tagihan rata", Icons.Rounded.Groups),
+    Tool("age", "Lainnya", "Hitung Umur", "Umur dalam tahun dan hari", Icons.Rounded.Cake),
+    Tool("compass", "Lainnya", "Kompas", "Arah mata angin", Icons.Rounded.Explore),
+    Tool("weather", "Online", "Cuaca", "Cuaca hari ini di kotamu", Icons.Rounded.WbSunny),
+    Tool("prayer", "Online", "Jadwal Sholat", "Waktu sholat per kota", Icons.Rounded.Schedule),
+    Tool("quake", "Online", "Info Gempa", "Gempa terbaru dari BMKG", Icons.Rounded.Warning),
+    Tool("translate", "Online", "Penerjemah", "Indonesia dan Inggris", Icons.Rounded.Translate),
+    Tool("currency", "Online", "Kurs Mata Uang", "Konversi mata uang", Icons.Rounded.CurrencyExchange),
+    Tool("qr", "Online", "Pembuat QR", "Buat dan simpan kode QR", Icons.Rounded.QrCode),
+    Tool("short", "Online", "Pemendek Link", "Persingkat URL panjang", Icons.Rounded.Link),
+    Tool("wiki", "Online", "Wikipedia", "Ringkasan artikel", Icons.Rounded.MenuBook),
+    Tool("ip", "Online", "Cek IP", "IP dan provider kamu", Icons.Rounded.Public),
     Tool("pass", "Lainnya", "Generator Password", "Buat password acak yang kuat", Icons.Rounded.Password),
+    Tool("nekopoi", "Nekopoi", "Nekopoi (18+)", "Cari & tonton video langsung di APK via streampoi HLS", Icons.Rounded.PlayCircle),
 )
 
 private fun openPresetEditor(context: Context, link: String? = null, file: File? = null) {
@@ -277,10 +305,38 @@ fun ToolsScreen(searchContent: @Composable () -> Unit) {
         when (open) {
             "finder" -> PresetFinder()
             "enhance" -> EnhanceTool()
+            "weather" -> WeatherTool()
+            "prayer" -> PrayerTool()
+            "quake" -> QuakeTool()
+            "translate" -> TranslateTool()
+            "currency" -> CurrencyTool()
+            "qr" -> QrTool()
+            "short" -> ShortLinkTool()
+            "wiki" -> WikiTool()
+            "ip" -> IpTool()
+            "pdf" -> PdfTool()
+            "frame" -> FrameTool()
+            "unit" -> UnitTool()
+            "hash" -> HashTool()
+            "morse" -> MorseTool()
+            "color" -> ColorTool()
+            "split" -> SplitTool()
+            "age" -> AgeTool()
+            "compass" -> CompassTool()
+            "compress" -> CompressTool()
+            "audio" -> AudioTool()
+            "b64" -> Base64Tool()
+            "count" -> CounterTool()
+            "disc" -> DiscountTool()
+            "pick" -> PickerTool()
+            "watch" -> StopwatchTool()
+            "torch" -> TorchTool()
+            "device" -> DeviceTool()
             "tiktok" -> TikTokTool()
             "winrate" -> WinRateTool()
             "nick" -> NickTool()
             "pass" -> PasswordTool()
+            "nekopoi" -> NekopoiTool()
             else -> {
                 ScrollableTabRow(
                     selectedTabIndex = ToolsNav.category,

@@ -632,7 +632,24 @@ private fun MlFinderApp(
             }
             }
         }
-        if (!authed) {
+        // Jangan tampilkan layar login saat sesi masih dicek (Checking):
+        // dulu AuthScreen langsung muncul sekilas tiap buka aplikasi, lalu
+        // hilang saat restore() selesai — user mengira sesi tidak tersimpan
+        // dan sempat mengetik di layar yang akan tertutup sendiri.
+        if (authState is AuthState.Checking) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                    Text("Memuat sesi...", color = MaterialTheme.colorScheme.onBackground)
+                }
+            }
+        } else if (!authed) {
             AuthScreen(authViewModel = authViewModel)
         } else if (showOwnerPanel) {
             OwnerPanelScreen(authViewModel = authViewModel, onClose = { showOwnerPanel = false })

@@ -401,3 +401,60 @@ Aplikasi berbayar: pengguna daftar sendiri, owner yang mengaktifkan.
   `ColorPaletteChip` + `SettingsActionListItem` yang ikut terhapus saat
   Credits dihapus di v2.7. Keduanya dikembalikan dari sumber asli;
   kartu Donate dihapus sekalian (sesuai "semua credit hapus aja").
+
+## Nekopoi (18+) — baru
+
+Kategori baru di tab Tools (SEARCH -> Tools -> tab "Nekopoi").
+
+- `data/remote/NekopoiRepository.kt` — port Kotlin dari `nekopoi_scraper.js`:
+  list homepage / `?s=<query>` / `/category/<cat>/` + paginasi, detail post
+  (server stream + link unduh per kualitas), dan `resolveM3u8()`:
+  embed streampoi -> cari `file: "https://...m3u8"` -> HLS.
+- `ui/screens/NekopoiScreen.kt` — `NekopoiTool()`:
+  gate 18+ dulu, lalu daftar (thumbnail via Coil, judul, tanggal, seri, genre),
+  cari + kategori + halaman Sebelumnya/Berikutnya, klik item -> detail.
+  Tombol "Putar Server N" mengambil .m3u8 lalu memutar langsung di APK
+  dengan ExoPlayer (Media3, lihat `libs.versions.toml` + `app/build.gradle.kts`).
+  Kalau embed bukan streampoi / m3u8 tidak ketemu, pakai tombol "Browser".
+  Link unduh kebanyakan dibungkus shortener (ouo.io dkk) — di APK dibuka
+  manual di browser, tidak di-bypass otomatis.
+- `nekopoi_scraper.js` di root repo — versi Node companion (tanpa dependency),
+  CLI sama seperti sebelumnya: `--pages`, `--query`, `--cat`, `--url`, `--dl`, `--mp4`, `--out`.
+  Test cepat di server: `node nekopoi_scraper.js --query hitori --out hasil.json`
+  lalu `node nekopoi_scraper.js --url <url-post>`.
+
+Catatan: situs sumber sering diblokir / di-reset oleh provider di Indonesia.
+Kalau list kosong di APK, itu biasanya blokir jaringan, bukan bug UI —
+coba lagi dengan koneksi lain. Konten kategori ini hanya untuk 18+.
+
+## Login — perbaikan tampilan & sesi tersimpan
+
+**Teks kadang tidak kelihatan (`AuthScreen.kt`):**
+- `AuthField` sekarang memakai warna eksplisit, bukan default M3:
+  teks input putih penuh, label `#C2D0E8`, ikon putih/terang, kursor Accent,
+  border fokus Accent, border tidak fokus `#4A618F` (dulu `#26395C`, hampir
+  tak terlihat), container field solid `#0E1930`.
+- Kartu login dulu `White 6%` (transparan, glow biru di belakang tembus)
+  -> sekarang solid `#0E1930` dengan border putih 22%.
+- Subtitle / teks sekunder dulu `Muted #9DB0CC` -> sekarang `#D3DEF2`,
+  judul + subtitle diberi shadow hitam supaya tetap kebaca di atas glow.
+- Teks non-aktif di toggle Masuk/Daftar dibuat lebih terang, error
+  dimasukkan ke chip merah gelap `#3A0E14` dengan teks `#FFB3BA`.
+
+**Keluar APK disuruh login lagi (`AuthViewModel.kt`, `MainActivity.kt`):**
+- `saveSession()` pakai `commit()` (sinkron), bukan `apply()` — sesi harus
+  sudah di disk sebelum state jadi LoggedIn. Dengan `apply()`, kalau
+  aplikasi langsung dimatikan setelah login, tulisannya bisa hilang.
+- `normalizeExpiry()`: `expires_at` 0 untuk owner tidak lagi dianggap
+  kedaluwarsa (pakai +30 hari), dan nilai dalam detik (bukan milidetik)
+  dikali 1000 — dulu nilai detik selalu `< currentTimeMillis()` sehingga
+  sesi selalu dianggap habis saat `restore()`.
+- `restore()`: gagal cek ke server (jaringan / Supabase error) TIDAK lagi
+  memanggil `logout()` dan menghapus sesi. Dulu error yang mengandung
+  "tidak ditemukan" langsung menghapus sesi tersimpan.
+- `backToLogin()` tidak lagi `clear()` total — username dipertahankan di
+  prefs dan dipakai AuthScreen sebagai isi awal field (`savedUsername`).
+  Kata sandi tetap tidak pernah disimpan.
+- `MainActivity`: saat `AuthState.Checking`, tampilkan loading
+  "Memuat sesi..." dulu, bukan langsung `AuthScreen` — dulu layar login
+  sempat berkedip tiap buka aplikasi walau sesi sebenarnya masih ada.
