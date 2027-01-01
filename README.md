@@ -580,3 +580,12 @@ jalur resmi. Daftar berulang dari satu IP cepat kena rate limit 429.
   itu diblokir dan WebView otomatis balik ke halaman video-nya.
   Popup (window.open) dimatikan. Redirect server dan resource video
   (CDN, .m3u8) tidak kena aturan ini.
+
+## Roblox — WebView fallback pakai UA desktop
+
+`RobloxSignupWebView` memakai User-Agent desktop Chrome. Dengan UA
+mobile, Roblox menampilkan layar perantara "Jelajahi Roblox di
+aplikasi seluler kami" (tombol "Lanjutkan di Aplikasi") dan form
+signup tidak langsung terlihat. Dengan UA desktop, form signup
+desktop langsung tampil dan captcha (termasuk captchav2 "Press &
+Hold") bisa diselesaikan di tempat.

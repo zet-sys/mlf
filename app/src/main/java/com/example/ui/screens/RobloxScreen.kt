@@ -360,7 +360,16 @@ fun RobloxTool() {
 
 private const val ROBLOX_SIGNUP_URL = "https://www.roblox.com/createaccount"
 
-/** WebView form pendaftaran resmi Roblox (cadangan). */
+/** WebView form pendaftaran resmi Roblox (cadangan).
+ *
+ * User-Agent DESKTOP disengaja: dengan UA mobile, Roblox menampilkan
+ * layar perantara "Jelajahi Roblox di aplikasi seluler kami" dengan
+ * tombol "Lanjutkan di Aplikasi" (lihat screenshot 2027-01-02 04:20)
+ * dan form-nya tidak langsung terlihat — user harus tap "Lanjutkan
+ * di browser" dulu. Dengan UA desktop, form signup desktop langsung
+ * tampil dan captcha (termasuk captchav2 "Press & Hold") bisa
+ * diselesaikan di tempat.
+ */
 @Composable
 private fun RobloxSignupWebView(
     reloadKey: Int,
@@ -384,6 +393,11 @@ private fun RobloxSignupWebView(
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
+                    // UA desktop: hindari layar "Lanjutkan di Aplikasi".
+                    settings.userAgentString =
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
+                            "AppleWebKit/537.36 (KHTML, like Gecko) " +
+                            "Chrome/126.0.0.0 Safari/537.36"
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView, url: String?) {
                             super.onPageFinished(view, url)
