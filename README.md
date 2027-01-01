@@ -543,3 +543,25 @@ Sengaja TIDAK dibuat bot: tidak ada isi form otomatis, tidak ada
 daftar lewat API, tidak ada jasa solver captcha — akun hasil bot akan
 diblokir Roblox. WebView mengaktifkan JavaScript + cookie pihak ketiga
 supaya FunCaptcha (arkoselabs.com / funcaptcha.com) bisa dimuat.
+
+## Roblox — Hybrid: form asli di APK + captcha di WebView
+
+`RobloxScreen.kt` (form) + `RobloxSignupRepository.kt` (API).
+
+Form (username, password, tanggal lahir, gender) adalah UI asli
+aplikasi. Aplikasi mengirim pendaftaran ke API resmi Roblox
+(`POST auth.roblox.com/v2/signup`, diawali warmup + cek username
+`POST /v1/usernames/validate` + CSRF). Kalau Roblox menjawab 403
+dengan header `rblx-challenge-*`, metadata-nya (base64 JSON) diambil
+`dataExchangeBlob` + `unifiedCaptchaId`-nya, lalu widget Arkose
+FunCaptcha (public key WEB_SIGNUP `A2A14B1D-...`) ditampilkan di
+WebView kecil — user menyelesaikan puzzle-nya sendiri, tokennya
+dikirim ke `POST apis.roblox.com/challenge/v1/continue`, lalu signup
+diulang dengan header challenge. 200 = akun jadi.
+
+Batasan (jujur): challenge selain FunCaptcha (captchav2 "Press &
+Hold" / proofofwork) tidak didukung dan dialihkan ke form web.
+Token captcha hasil puzzle manusia kadang ditolak Roblox di jalur
+API ini — kalau begitu, UI menawarkan daftar lewat form web
+(RobloxSignupWebView) sebagai cadangan, yang selalu bisa karena
+jalur resmi. Daftar berulang dari satu IP cepat kena rate limit 429.
