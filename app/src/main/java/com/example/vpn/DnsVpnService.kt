@@ -98,11 +98,15 @@ class DnsVpnService : VpnService() {
         OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
-            .dns(Dns {
-                listOf(
-                    InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 8, 8)),
-                    InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 4, 4)),
-                )
+            // Dns di OkHttp 4.10 BUKAN fun interface, jadi tidak bisa
+            // dipakai sebagai lambda — harus object : Dns.
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    return listOf(
+                        InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 8, 8)),
+                        InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 4, 4)),
+                    )
+                }
             })
             .build()
     }
