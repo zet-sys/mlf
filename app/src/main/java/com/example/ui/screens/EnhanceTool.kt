@@ -137,7 +137,7 @@ fun EnhanceTool() {
     var progress by remember { mutableFloatStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    val aiAvailable = remember { RealEsrganUpscaler.isAvailable(context) }
+    var aiAvailable by remember { mutableStateOf(RealEsrganUpscaler.isAvailable(context)) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -187,9 +187,32 @@ fun EnhanceTool() {
     }
     if (!aiAvailable) {
         Text(
-            "Model AI tidak ditemukan di APK (real_esrgan_x4plus_f32.tflite). Pakai mode Offline dulu.",
+            "Model AI (67 MB) belum ada di HP. Unduh sekali dari Hugging Face (gratis), " +
+                "lalu tersimpan dan dipakai offline selamanya. APK tetap kecil karena model tidak ikut di APK.",
             style = MaterialTheme.typography.bodySmall,
         )
+        OutlinedButton(
+            onClick = {
+                busy = true
+                status = "Mengunduh model AI (67 MB)..."
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            RealEsrganUpscaler.downloadModel(context) { p ->
+                                android.os.Handler(android.os.Looper.getMainLooper()).post { progress = p }
+                            }
+                        }
+                        aiAvailable = true
+                        status = "Model AI sudah terunduh. Pilih mode AI, lalu Enhance."
+                    } catch (e: Exception) {
+                        status = "Gagal mengunduh model: ${e.message}"
+                    }
+                    busy = false
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (busy) "Mengunduh... ${(progress * 100).toInt()}%" else "Download Model AI (67 MB)") }
     } else if (useAi) {
         Text(
             "AI 4x gratis (model 67 MB, sudah di dalam APK). Foto di-downscale dulu ke max 768px, " +

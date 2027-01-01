@@ -38,21 +38,82 @@ import org.tensorflow.lite.Interpreter
  */
 object RealEsrganUpscaler {
     const val MODEL_ASSET = "real_esrgan_x4plus_f32.tflite"
+    const val MODEL_URL =
+        "https://huggingface.co/Mogfbkx/pixellift-models/resolve/main/models/real_esrgan_x4plus_f32.tflite"
+    const val MODEL_SHA256 = "026fcdd456423335fee6a7d7a624722e286e7d98adce2d651491819eb41bad87"
+    const val MODEL_SIZE_BYTES = 67_024_900L
     private const val TILE = 128
     private const val OVERLAP = 16
     private const val SCALE = 4
     const val AI_MAX_INPUT_SIDE = 768
 
+    // Model TIDAK ikut di APK / repo GitHub (67 MB — upload via GitHub API
+    // dan web UI dibatasi, dan APK jadi besar). Model diunduh SEKALI di HP
+    // saat pertama pakai AI, dari Hugging Face (gratis, link di atas),
+    // lalu tersimpan di filesDir dan dipakai offline selamanya.
+    // Kalau model sudah ada di assets (build lokal dengan model), itu
+    // tetap dipakai duluan.
+    fun modelFile(context: Context): java.io.File {
+        val dir = java.io.File(context.filesDir, "models").apply { mkdirs() }
+        return java.io.File(dir, MODEL_ASSET)
+    }
+
     fun isAvailable(context: Context): Boolean {
-        return try {
-            context.assets.open(MODEL_ASSET).use { it.available() > 0 }
+        try {
+            context.assets.open(MODEL_ASSET).use { if (it.available() > 0) return true }
         } catch (_: Exception) {
-            false
+        }
+        val f = modelFile(context)
+        return f.exists() && f.length() == MODEL_SIZE_BYTES
+    }
+
+    /** Unduh model 67 MB sekali, verifikasi SHA-256. [onProgress] 0f..1f. */
+    fun downloadModel(context: Context, onProgress: (Float) -> Unit = {}) {
+        val out = modelFile(context)
+        val tmp = java.io.File(out.parentFile, MODEL_ASSET + ".tmp")
+        val conn = java.net.URL(MODEL_URL).openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 30000
+        conn.readTimeout = 300000
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+        try {
+            if (conn.responseCode != 200) error("Unduh model gagal: HTTP ${conn.responseCode}")
+            val total = conn.contentLengthLong.takeIf { it > 0 } ?: MODEL_SIZE_BYTES
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            var done = 0L
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        digest.update(buf, 0, n)
+                        output.write(buf, 0, n)
+                        done += n
+                        onProgress((done.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                    }
+                }
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            if (sha != MODEL_SHA256) error("SHA-256 model tidak cocok, unduhan mungkin rusak. Coba lagi.")
+            if (!tmp.renameTo(out)) error("Gagal menyimpan model")
+        } finally {
+            conn.disconnect()
         }
     }
 
+    private fun loadModelBytes(context: Context): ByteArray {
+        // 1) assets (build lokal), 2) file unduhan di filesDir.
+        try {
+            context.assets.open(MODEL_ASSET).use { return it.readBytes() }
+        } catch (_: Exception) {
+        }
+        val f = modelFile(context)
+        if (f.exists()) return f.readBytes()
+        error("Model AI belum diunduh. Tap 'Download Model AI (67 MB)' dulu.")
+    }
+
     private fun loadInterpreter(context: Context): Interpreter {
-        val bytes = context.assets.open(MODEL_ASSET).use { it.readBytes() }
+        val bytes = loadModelBytes(context)
         val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
         buffer.put(bytes)
         buffer.rewind()
