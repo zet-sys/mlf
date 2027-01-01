@@ -295,7 +295,7 @@ object NekopoiRepository {
         throw IllegalStateException(
             "nekopoi.care diblokir provider (Indosat/IOH). " +
                 "APK sudah coba DNS-over-HTTPS, koneksi langsung, dan proxy, tetap gagal. " +
-                "Aktifkan VPN / DNS pribadi (1.1.1.1), lalu coba lagi. " +
+                "Aktifkan VPN / DNS pribadi (AdGuard), lalu coba lagi. " +
                 "Error asli: ${lastError?.message}"
         )
     }

@@ -611,3 +611,19 @@ daripada waktu DNS-nya masih 1.1.1.1. Daftar lokal tetap dipertahankan
 sebagai lapis kedua. Blokir DNS tetap tidak bisa menghentikan iklan
 yang domainnya sama dengan host videonya atau yang disisipkan ke
 dalam stream video — itu batas cara DNS, bukan bug.
+
+## Nekopoi — Perbaiki VPN AdGuard yang tidak menjawab DNS (2027-01-02)
+
+Bug yang dilaporkan user (screenshot 04:36): VPN nyala (ikon VPN
+tampil, toggle on) tapi daftar tetap gagal "Unable to resolve host".
+Penyebabnya: route /32 untuk 94.140.14.14 menangkap SEMUA trafik ke
+IP itu, termasuk koneksi TCP DoH milik service VPN sendiri. Request
+DoH ke dns.adguard-dns.com masuk ke tunnel lalu dibuang loop paket
+(yang hanya menjawab UDP/53) — DoH tidak pernah kembali, query DNS
+tidak pernah terjawab. Perbaikan: `dohClient` sekarang memakai
+SocketFactory yang memanggil `VpnService.protect()` pada setiap
+socket SEBELUM connect, supaya koneksi DoH-nya langsung lewat
+jaringan biasa, bukan lewat tunnel. Pelajaran: setiap kali IP
+endpoint DoH masuk ke dalam route /32 VPN, socket upstream-nya
+WAJIB di-protect. (Waktu DNS-nya masih 1.1.1.1, bug ini tidak muncul
+karena DoH-nya ke dns.google/8.8.8.8 yang tidak ada di route.)

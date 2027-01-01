@@ -119,10 +119,22 @@ class DnsVpnService : VpnService() {
     // TIDAK perlu lookup sistem (yang justru masuk ke tunnel dan
     // muter balik). AdGuard dulu (blokir iklan server-side), Google
     // sebagai cadangan kalau AdGuard tidak bisa dijangkau.
+    //
+    // PENTING — jebakan yang sempat bikin VPN tidak bekerja (2027-01-02):
+    // route /32 untuk 94.140.14.14 menangkap SEMUA trafik ke IP itu,
+    // termasuk koneksi TCP DoH service ini sendiri. Kalau socket DoH
+    // tidak dilindungi, request ke dns.adguard-dns.com masuk ke tunnel
+    // dan dibuang loop ini (hanya UDP/53 yang dijawab) — DoH tidak
+    // pernah kembali, query DNS tidak pernah terjawab, dan sistem
+    // gagal resolve host ("Unable to resolve host") meski VPN tampak
+    // nyala. Makanya client ini memakai SocketFactory yang memanggil
+    // VpnService.protect() pada setiap socket SEBELUM connect, supaya
+    // koneksi DoH-nya langsung lewat jaringan biasa, bukan lewat tunnel.
     private val dohClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
+            .socketFactory(protectingSocketFactory())
             // Dns di OkHttp 4.10 BUKAN fun interface, jadi tidak bisa
             // dipakai sebagai lambda — harus object : Dns.
             .dns(object : Dns {
@@ -148,6 +160,51 @@ class DnsVpnService : VpnService() {
             })
             .build()
     }
+
+    // SocketFactory yang melindungi setiap socket dari route VPN
+    // service ini sendiri (VpnService.protect) SEBELUM connect.
+    // Tanpa ini, koneksi DoH ke 94.140.14.14 akan masuk ke tunnel
+    // dan dibuang — lihat catatan di dohClient.
+    private fun protectingSocketFactory(): javax.net.SocketFactory =
+        object : javax.net.SocketFactory() {
+            private fun protectedSocket(): java.net.Socket {
+                val s = java.net.Socket()
+                protect(s)
+                return s
+            }
+
+            override fun createSocket(): java.net.Socket = protectedSocket()
+
+            override fun createSocket(host: String, port: Int): java.net.Socket =
+                protectedSocket().apply {
+                    connect(java.net.InetSocketAddress(host, port))
+                }
+
+            override fun createSocket(
+                host: String,
+                port: Int,
+                localHost: InetAddress,
+                localPort: Int,
+            ): java.net.Socket = protectedSocket().apply {
+                bind(java.net.InetSocketAddress(localHost, localPort))
+                connect(java.net.InetSocketAddress(host, port))
+            }
+
+            override fun createSocket(host: InetAddress, port: Int): java.net.Socket =
+                protectedSocket().apply {
+                    connect(java.net.InetSocketAddress(host, port))
+                }
+
+            override fun createSocket(
+                address: InetAddress,
+                port: Int,
+                localAddress: InetAddress,
+                localPort: Int,
+            ): java.net.Socket = protectedSocket().apply {
+                bind(java.net.InetSocketAddress(localAddress, localPort))
+                connect(java.net.InetSocketAddress(address, port))
+            }
+        }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -320,7 +377,7 @@ class DnsVpnService : VpnService() {
         out[8] = 64 // TTL
         out[9] = 17 // UDP
         // checksum IP dihitung di bawah (offset 10-11)
-        origDstIp.copyInto(out, 12) // src = server DNS (1.1.1.1)
+        origDstIp.copyInto(out, 12) // src = server DNS (AdGuard)
         origSrcIp.copyInto(out, 16) // dst = HP
         val ipChecksum = checksum(out, 0, 20)
         out[10] = (ipChecksum shr 8).toByte()
