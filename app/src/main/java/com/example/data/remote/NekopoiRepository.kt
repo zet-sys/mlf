@@ -95,9 +95,117 @@ object NekopoiRepository {
     private fun slugOf(url: String): String? =
         url.trimEnd('/').split("/").lastOrNull()?.takeIf { it.isNotBlank() }
 
+    // Thumbnail dibiarkan apa adanya: proxy publik yang dicoba untuk HTML
+    // (AllOrigins/codetabs) ternyata diblokir Cloudflare situs ini
+    // (522/521), jadi mem-proxy gambar malah bikin thumbnail selalu gagal.
+    // Daftar & video tetap jalan tanpa thumbnail kalau provider memblokir;
+    // dengan VPN thumbnail langsung muncul normal.
+
     // ---------- network ----------
 
-    fun fetchHtml(url: String): String {
+    // Provider Indonesia (terlihat di screenshot: sertifikat CN=*.ioh.co.id
+    // = Indosat/IOH) memblokir nekopoi.care lewat DNS: DNS ISP mengembalikan
+    // IP halaman blokir, lalu TLS-nya gagal verifikasi hostname ("Hostname
+    // nekopoi.care not verified ... DN: CN=*.ioh.co.id"). Itu BUKAN situs
+    // down dan BUKAN bug UI — itu Internet Positif / Trust+.
+    // Tanpa VPN, jalan yang paling bisa diandalkan adalah jangan pakai DNS
+    // ISP: resolve IP asli lewat DNS-over-HTTPS (dns.google, tidak
+    // diblokir), lalu sambung langsung ke IP Cloudflare itu dengan SNI
+    // nekopoi.care — sertifikat yang diterima jadi sertifikat asli situs,
+    // bukan sertifikat *.ioh.co.id. Proxy publik sudah dicoba dan tidak
+    // bisa diandalkan: AllOrigins 522, codetabs 521, corsproxy.io sekarang
+    // minta API key. Situs sendiri masih hidup (cek langsung: HTTP 200,
+    // DoH mengembalikan 172.67.157.174 / 104.21.14.33).
+    // Urutan: langsung dulu (paling cepat kalau pakai VPN / DNS pribadi),
+    // kalau gagal karena sertifikat/DNS diblokir, otomatis coba DoH,
+    // terakhir coba AllOrigins sebagai cadangan.
+    private fun isBlockedError(e: Throwable): Boolean {
+        val msg = (e.message ?: "") + " " + (e.cause?.message ?: "")
+        return msg.contains("not verified", ignoreCase = true) ||
+            msg.contains("ioh.co.id", ignoreCase = true) ||
+            msg.contains("certificate", ignoreCase = true) ||
+            msg.contains("UnknownHost", ignoreCase = true) ||
+            msg.contains("No address associated", ignoreCase = true) ||
+            msg.contains("SSLHandshake", ignoreCase = true) ||
+            msg.contains("Connection reset", ignoreCase = true)
+    }
+
+    // SSLSocketFactory yang memaksa SNI = hostname asli saat konek ke IP.
+    // Tanpa ini, server Cloudflare tidak tahu vhost mana yang diminta dan
+    // mengembalikan sertifikat default yang gagal verifikasi.
+    private class SniSocketFactory(
+        private val delegate: javax.net.ssl.SSLSocketFactory,
+        private val sniHost: String,
+    ) : javax.net.ssl.SSLSocketFactory() {
+        private fun wrap(s: java.net.Socket): java.net.Socket {
+            if (s is javax.net.ssl.SSLSocket) {
+                val params = s.sslParameters
+                params.serverNames = listOf(javax.net.ssl.SNIHostName(sniHost))
+                s.sslParameters = params
+            }
+            return s
+        }
+        override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+        override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+        override fun createSocket(): java.net.Socket = wrap(delegate.createSocket())
+        override fun createSocket(host: String?, port: Int): java.net.Socket = wrap(delegate.createSocket(host, port))
+        override fun createSocket(host: String?, port: Int, localHost: java.net.InetAddress?, localPort: Int): java.net.Socket =
+            wrap(delegate.createSocket(host, port, localHost, localPort))
+        override fun createSocket(host: java.net.InetAddress?, port: Int): java.net.Socket = wrap(delegate.createSocket(host, port))
+        override fun createSocket(address: java.net.InetAddress?, port: Int, localAddress: java.net.InetAddress?, localPort: Int): java.net.Socket =
+            wrap(delegate.createSocket(address, port, localAddress, localPort))
+        override fun createSocket(s: java.net.Socket, host: String?, port: Int, autoClose: Boolean): java.net.Socket =
+            wrap(delegate.createSocket(s, host, port, autoClose))
+    }
+
+    // Ambil IP asli host lewat DoH, lalu fetch URL itu lewat IP tersebut.
+    private fun fetchViaDoh(url: String): String {
+        val orig = URL(url)
+        val host = orig.host
+        val dohJson = fetchOnce("https://dns.google/resolve?name=$host&type=A")
+        val ips = Regex(""""data"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)"""")
+            .findAll(dohJson).map { it.groupValues[1] }.distinct().toList()
+        if (ips.isEmpty()) error("DoH tidak mengembalikan IP untuk $host")
+        var last: Throwable? = null
+        for (ip in ips) {
+            try {
+                val ipUrl = URL("https", ip, orig.port, orig.file)
+                val conn = ipUrl.openConnection() as javax.net.ssl.HttpsURLConnection
+                conn.connectTimeout = 30000
+                conn.readTimeout = 30000
+                conn.instanceFollowRedirects = false
+                conn.setRequestProperty("User-Agent", UA)
+                conn.setRequestProperty("Accept", "text/html,application/xhtml+xml")
+                conn.setRequestProperty("Accept-Language", "id,en;q=0.8")
+                conn.setRequestProperty("Host", host)
+                conn.sslSocketFactory = SniSocketFactory(
+                    javax.net.ssl.HttpsURLConnection.getDefaultSSLSocketFactory(), host
+                )
+                // Verifikasi sertifikat terhadap hostname ASLI, bukan IP.
+                conn.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, session ->
+                    javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session)
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        val loc = conn.getHeaderField("Location") ?: error("Redirect tanpa Location")
+                        // Redirect relatif -> kembalikan ke URL asli (bukan IP).
+                        val next = URL(orig, loc).toString()
+                        return fetchHtml(next)
+                    }
+                    if (code != 200) error("HTTP $code (via DoH IP $ip)")
+                    return conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: Throwable) {
+                last = e
+            }
+        }
+        throw last ?: IllegalStateException("DoH gagal untuk $host")
+    }
+
+    private fun fetchOnce(url: String): String {
         var current = url
         repeat(4) {
             val conn = URL(current).openConnection() as HttpURLConnection
@@ -121,6 +229,45 @@ object NekopoiRepository {
             }
         }
         error("Terlalu banyak redirect untuk $url")
+    }
+
+    // Cadangan terakhir saja — sering 522 karena Cloudflare situs ini
+    // menolak proxy tersebut. Jangan andalkan ini sebagai jalan utama.
+    private fun fetchViaProxy(url: String): String {
+        val enc = URLEncoder.encode(url, "UTF-8")
+        val html = fetchOnce("https://api.allorigins.win/raw?url=$enc")
+        if (html.contains("nk-post-card", ignoreCase = true) ||
+            html.contains("nk-search-item", ignoreCase = true)
+        ) return html
+        error("Proxy mengembalikan halaman yang bukan Nekopoi")
+    }
+
+    fun fetchHtml(url: String): String {
+        return try {
+            fetchOnce(url)
+        } catch (e: Throwable) {
+            // Hanya fallback kalau penyebabnya terlihat seperti blokir
+            // provider / sertifikat / DNS. Error lain (mis. 404) jangan
+            // disamarkan lewat fallback.
+            if (!isBlockedError(e)) throw e
+            // 1) DoH + IP langsung (paling bisa diandalkan tanpa VPN)
+            try {
+                return fetchViaDoh(url)
+            } catch (_: Throwable) {
+                // lanjut ke proxy
+            }
+            // 2) Proxy sebagai cadangan terakhir
+            try {
+                fetchViaProxy(url)
+            } catch (_: Throwable) {
+                throw IllegalStateException(
+                    "nekopoi.care diblokir provider (sertifikat *.ioh.co.id / Indosat). " +
+                        "APK sudah coba DNS-over-HTTPS dan proxy, tetap gagal. " +
+                        "Aktifkan VPN / DNS pribadi (1.1.1.1), lalu coba lagi. " +
+                        "Error asli: ${e.message}"
+                )
+            }
+        }
     }
 
     fun buildUrl(query: String?, category: String?): String = when {

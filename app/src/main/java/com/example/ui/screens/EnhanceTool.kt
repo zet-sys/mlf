@@ -32,78 +32,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
-private const val FALLBACK_TASK =
-    "r68zl88mq72xq94j2d5p66bn2z9lrbx20njsbw2qsAvgmzr11lvfhAx9kl87pp6yqgx7c8vg7sfbqnrr42qb16v0gj8jl5s0kq1kgp26mdyjjspd8c5A2wk8b4Adbm6vf5tpwbqlqdr8A9tfn7vbqvy28ylphlxdl379psxpd8r70nzs3sk1"
-
-private val SERVERS = listOf(1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25)
-
-private fun HttpURLConnection.bytes(): ByteArray = try {
-    if (responseCode !in 200..299) error("Server membalas $responseCode")
-    inputStream.readBytes()
-} finally {
-    disconnect()
-}
-
-private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
-    connectTimeout = 30000
-    readTimeout = 180000
-    setRequestProperty("User-Agent", "Mozilla/5.0")
-}
-
-private fun post(url: String, headers: Map<String, String>, fields: Map<String, String>, file: ByteArray?): ByteArray {
-    val boundary = "----zyegram${System.currentTimeMillis()}"
-    val body = ByteArrayOutputStream()
-    fun write(text: String) = body.write(text.toByteArray())
-    fields.forEach { (name, value) ->
-        write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
-    }
-    if (file != null) {
-        write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"image.jpg\"\r\n")
-        write("Content-Type: image/jpeg\r\n\r\n")
-        body.write(file)
-        write("\r\n")
-    }
-    write("--$boundary--\r\n")
-    val conn = open(url)
-    conn.requestMethod = "POST"
-    conn.doOutput = true
-    headers.forEach { (key, value) -> conn.setRequestProperty(key, value) }
-    conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-    conn.outputStream.use { body.writeTo(it) }
-    return conn.bytes()
-}
-
-/** Upscale lewat iLoveIMG (memakai token dari halaman web mereka). */
-private fun upscale(image: ByteArray, scale: Int): ByteArray {
-    val html = String(open("https://www.iloveimg.com/upscale-image").bytes())
-    fun find(pattern: String) = Regex(pattern).find(html)?.groupValues?.get(1)
-    val token = find("\"token\"\\s*:\\s*\"([^\"]+)\"") ?: error("Token tidak ditemukan")
-    val csrf = find("name=\"csrf-token\"\\s+content=\"([^\"]+)\"") ?: error("CSRF tidak ditemukan")
-    val task = find("ilovepdfConfig\\.taskId\\s*=\\s*['\"]([^'\"]+)") ?: FALLBACK_TASK
-    val base = "https://api${SERVERS.random()}g.iloveimg.com/v1"
-    val headers = mapOf(
-        "Authorization" to "Bearer $token",
-        "Origin" to "https://www.iloveimg.com/",
-        "Cookie" to "_csrf=$csrf",
-    )
-    val upload = post(
-        "$base/upload",
-        headers,
-        mapOf("name" to "image.jpg", "chunk" to "0", "chunks" to "1", "task" to task, "preview" to "1"),
-        image,
-    )
-    val name = JSONObject(String(upload)).getString("server_filename")
-    return post("$base/upscale", headers, mapOf("task" to task, "server_filename" to name, "scale" to "$scale"), null)
-}
+// Enhance sekarang 100% offline — lihat OfflineEnhancer.kt.
+// Dulu: upscale lewat iLoveIMG (scrape token + CSRF dari halaman web
+// mereka, lalu POST ke api*.iloveimg.com). Itu yang bikin sering gagal:
+// web mereka berubah sedikit saja, token / taskId / server-nya berubah,
+// langsung "Token tidak ditemukan" / HTTP 403 / timeout — dan kita tidak
+// bisa mengontrolnya. Sekarang tidak ada lagi request ke web orang lain:
+// upscale + unsharp mask + kontras dikerjakan di HP sendiri, jadi selalu
+// jalan, bahkan tanpa internet. Trade-off jujur: ini mempertajam detail
+// yang sudah ada, bukan AI yang menciptakan detail baru seperti Remini.
 
 /** Baca foto dengan sisi terpanjang dibatasi supaya memori HP cukup. */
 private fun loadPhoto(context: Context, uri: Uri, max: Int): Bitmap {
@@ -191,8 +132,12 @@ fun EnhanceTool() {
     var result by remember { mutableStateOf<ByteArray?>(null) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var scale by remember { mutableIntStateOf(2) }
+    var sharpness by remember { mutableFloatStateOf(1.0f) }
+    var useAi by remember { mutableStateOf(true) }
+    var progress by remember { mutableFloatStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    val aiAvailable = remember { RealEsrganUpscaler.isAvailable(context) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -222,28 +167,84 @@ fun EnhanceTool() {
     } else {
         Image(source.asImageBitmap(), null, Modifier.fillMaxWidth().aspectRatio(source.width.toFloat() / source.height))
     }
+    Text(
+        "Enhance offline di HP — tanpa server, tanpa internet, selalu jalan.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    // Mode: AI Real-ESRGAN x4plus (67 MB, gratis, di HP) atau Offline cepat.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = useAi,
+            onClick = { useAi = true },
+            enabled = aiAvailable,
+            label = { Text("AI (Real-ESRGAN)") },
+        )
+        FilterChip(
+            selected = !useAi,
+            onClick = { useAi = false },
+            label = { Text("Offline (cepat)") },
+        )
+    }
+    if (!aiAvailable) {
+        Text(
+            "Model AI tidak ditemukan di APK (real_esrgan_x4plus_f32.tflite). Pakai mode Offline dulu.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    } else if (useAi) {
+        Text(
+            "AI 4x gratis (model 67 MB, sudah di dalam APK). Foto di-downscale dulu ke max 768px, " +
+                "hasil akhir sampai ~3072px. Di HP kentang bisa 1-3 menit — jangan tutup aplikasi.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(2, 4).forEach { value ->
             FilterChip(selected = scale == value, onClick = { scale = value }, label = { Text("${value}x") })
         }
+    }
+    if (!useAi) {
+        Text("Ketajaman: ${"%.1f".format(sharpness)}", style = MaterialTheme.typography.bodySmall)
+        Slider(
+            value = sharpness,
+            onValueChange = { sharpness = it },
+            valueRange = 0.5f..1.5f,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
     Button(
         enabled = !busy,
         modifier = Modifier.fillMaxWidth(),
         onClick = {
             busy = true
-            status = "Memproses, tunggu sebentar..."
+            progress = 0f
+            status = if (useAi) "AI sedang bekerja di HP..." else "Memproses offline di HP, tunggu sebentar..."
             scope.launch {
                 try {
                     val (bytes, image) = withContext(Dispatchers.IO) {
-                        val input = ByteArrayOutputStream()
-                        source.compress(Bitmap.CompressFormat.JPEG, 95, input)
-                        val output = upscale(input.toByteArray(), scale)
-                        output to decode(output, 2048)
+                        if (useAi) {
+                            // Model AI hanya 4x. Untuk 2x, jalankan 4x lalu turunkan ke 2x.
+                            // Progress di-update di Main thread (Compose state
+                            // tidak aman diubah dari thread IO).
+                            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                            val ai4x = RealEsrganUpscaler.upscale4x(context, source) { p ->
+                                mainHandler.post { progress = p }
+                            }
+                            val enhanced = if (scale == 2) {
+                                Bitmap.createScaledBitmap(ai4x, ai4x.width / 2, ai4x.height / 2, true)
+                            } else ai4x
+                            val output = OfflineEnhancer.toJpeg(enhanced, 95)
+                            output to decode(output, 4096)
+                        } else {
+                            val enhanced = OfflineEnhancer.enhance(source, scale, sharpness)
+                            val output = OfflineEnhancer.toJpeg(enhanced, 95)
+                            output to decode(output, 4096)
+                        }
                     }
                     result = bytes
                     preview = image
-                    status = "Selesai. Geser gambar untuk membandingkan."
+                    status = if (useAi) "Selesai (AI Real-ESRGAN). Geser gambar untuk membandingkan."
+                    else "Selesai (offline). Geser gambar untuk membandingkan."
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -253,7 +254,13 @@ fun EnhanceTool() {
             }
         },
     ) { Text(if (busy) "Memproses..." else "Enhance") }
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (busy) {
+        LinearProgressIndicator(
+            progress = { if (useAi) progress else 0f },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (useAi) Text("AI: ${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+    }
     if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onBackground)
     result?.let { bytes ->
         FilledTonalButton(

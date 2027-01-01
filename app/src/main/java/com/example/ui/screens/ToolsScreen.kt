@@ -51,7 +51,7 @@ private val tools = listOf(
     Tool("tiktok", "Downloader", "TikTok Downloader", "Unduh video tanpa watermark atau audionya", Icons.Rounded.Download),
     Tool("am", "Alight Motion", "Edit Preset", "Impor link / XML preset, ganti foto, teks, lagu, lalu export", Icons.Rounded.Movie),
     Tool("finder", "Alight Motion", "Preset Finder", "Cari preset dari link atau judul TikTok", Icons.Rounded.TravelExplore),
-    Tool("enhance", "Image/Video", "Enhance Foto", "Perjelas foto 2x / 4x dengan tampilan before after", Icons.Rounded.AutoFixHigh),
+    Tool("enhance", "Image/Video", "Enhance Foto", "Perjelas foto 2x / 4x offline di HP, before after", Icons.Rounded.AutoFixHigh),
     Tool("compress", "Image/Video", "Kompres Foto", "Perkecil ukuran foto", Icons.Rounded.Compress),
     Tool("audio", "Image/Video", "Ekstrak Audio", "Ambil suara dari video jadi M4A", Icons.Rounded.MusicNote),
     Tool("b64", "Lainnya", "Base64", "Encode dan decode teks", Icons.Rounded.Code),

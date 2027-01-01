@@ -60,6 +60,10 @@ android {
     buildConfig = true
     viewBinding = true
   }
+  // Model .tflite jangan dikompres di APK supaya bisa di-load langsung.
+  androidResources {
+    noCompress += "tflite"
+  }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false
@@ -107,6 +111,9 @@ dependencies {
   implementation(libs.lottie.compose)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // AI Enhance: Real-ESRGAN x4plus (TFLite, model 67 MB di assets, gratis/BSD)
+  implementation(libs.tensorflow.lite)
+  implementation(libs.tensorflow.lite.gpu)
   // Nekopoi: pemutar HLS langsung di APK (ExoPlayer / Media3)
   implementation(libs.media3.exoplayer)
   implementation(libs.media3.ui)

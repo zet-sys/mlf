@@ -458,3 +458,56 @@ coba lagi dengan koneksi lain. Konten kategori ini hanya untuk 18+.
 - `MainActivity`: saat `AuthState.Checking`, tampilkan loading
   "Memuat sesi..." dulu, bukan langsung `AuthScreen` — dulu layar login
   sempat berkedip tiap buka aplikasi walau sesi sebenarnya masih ada.
+
+## Nekopoi — kenapa di Indonesia kadang gagal, dan apa yang sudah diperbaiki
+Error di screenshot: `Hostname nekopoi.care not verified ... DN: CN=*.ioh.co.id`
+artinya provider (Indosat/IOH) memblokir lewat DNS: DNS ISP mengembalikan IP
+halaman blokir, sertifikatnya jadi milik *.ioh.co.id, bukan nekopoi.care.
+Situsnya sendiri masih hidup (cek langsung: HTTP 200).
+
+Perbaikan di `NekopoiRepository.kt` (tanpa VPN):
+1. Coba langsung dulu (cepat kalau pakai VPN / DNS pribadi).
+2. Kalau gagal karena sertifikat/DNS diblokir, resolve IP asli lewat
+   DNS-over-HTTPS (`dns.google` -> 172.67.157.174 / 104.21.14.33),
+   lalu sambung ke IP itu dengan SNI `nekopoi.care` dan verifikasi
+   sertifikat terhadap hostname asli. Diverifikasi dengan
+   `curl --resolve nekopoi.care:443:172.67.157.174` -> HTTP 200.
+3. Terakhir coba AllOrigins sebagai cadangan (sering 522, jangan diandalkan;
+   corsproxy.io sekarang minta API key, codetabs 521).
+Kalau semua gagal, pesan error di APK sekarang jelas: aktifkan VPN / DNS
+pribadi (1.1.1.1), lalu tap Muat Daftar lagi. Thumbnail dibiarkan langsung
+(tidak di-proxy) supaya dengan VPN tampil normal.
+
+## Enhance Foto — sekarang offline (tidak lagi pakai iLoveIMG)
+Dulu `EnhanceTool.kt` mengandalkan web orang lain: scrape token + CSRF dari
+https://www.iloveimg.com/upscale-image, lalu POST ke api*.iloveimg.com.
+Web mereka berubah sedikit saja -> token tidak ketemu / 403 / timeout.
+
+Sekarang `OfflineEnhancer.kt` mengerjakan semuanya di HP, tanpa internet:
+upscale bilinear 2x/4x (output dibatasi 4096px supaya tidak OOM) +
+unsharp mask dari box-blur 3x3 + kontras/saturasi tipis, dengan slider
+ketajaman 0.5-1.5. Tidak ada dependency baru, tidak ada model yang diunduh.
+Jujur: ini mempertajam detail yang sudah ada, bukan AI super-resolution
+yang menciptakan detail baru seperti Remini. Kalau mau AI beneran di HP,
+langkah berikutnya adalah bundel model Real-ESRGAN (TFLite).
+
+## Enhance Foto — AI Real-ESRGAN x4plus (gratis, offline)
+Model: `app/src/main/assets/real_esrgan_x4plus_f32.tflite` (67.024.900 byte,
+SHA-256 026fcdd456423335fee6a7d7a624722e286e7d98adce2d651491819eb41bad87,
+BSD-3-Clause, export TFLite Qualcomm AI Hub v0.60.0 dari Real-ESRGAN-x4plus).
+Sumber: https://huggingface.co/Mogfbkx/pixellift-models
+(file models/real_esrgan_x4plus_f32.tflite, input [1,128,128,3] float32
+NHWC 0..1, output [1,512,512,3] float32 NHWC 0..1, 4x).
+
+Cara kerja (`RealEsrganUpscaler.kt`): foto dipotong tile 128x128 overlap
+16px, tiap tile di-AI-kan (GPU delegate kalau bisa, jatuh ke CPU XNNPACK
+4 thread kalau tidak), lalu disambung ambil bagian tengah tiap tile.
+Input AI dibatasi max 768px sisi terpanjang supaya waktu masuk akal
+(x4plus itu berat; di CPU satu tile bisa 0,5-2 detik). Mode 2x = jalankan
+4x lalu downscale ke 2x. Mode Offline (cepat) di `OfflineEnhancer.kt`
+tetap ada sebagai fallback kalau model tidak ada / HP terlalu lambat.
+APK jadi ~70 MB lebih besar karena model ikut di dalam APK.
+Catatan: /setup mengunggah model 67 MB ke GitHub via API (limit blob
+100 MB, base64 ~89 MB) — bisa lambat. Kalau /setup gagal di file ini,
+opsi berikutnya adalah download-on-demand: model diunduh sekali di HP
+saat pertama pakai AI, lalu tersimpan dan offline selamanya.
