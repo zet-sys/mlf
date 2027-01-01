@@ -37,6 +37,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Enhance sekarang 100% offline — lihat OfflineEnhancer.kt.
+// Mode AI Real-ESRGAN dicopot SEMENTARA (2027-01-02): library AI-nya
+// (tensorflow-lite, lalu LiteRT) bikin build GitHub Actions gagal
+// 5x berturut-turut di processDebugMainManifest (AGP 9). Tanpa library
+// AI, build kembali ke kondisi yang terbukti sukses (run #29-#31).
+// Kode AI disimpan di git history (commit 1d47c9b) dan bisa
+// dikembalikan nanti dengan runtime yang sudah terbukti build-nya.
 // Dulu: upscale lewat iLoveIMG (scrape token + CSRF dari halaman web
 // mereka, lalu POST ke api*.iloveimg.com). Itu yang bikin sering gagal:
 // web mereka berubah sedikit saja, token / taskId / server-nya berubah,
@@ -133,11 +139,8 @@ fun EnhanceTool() {
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var scale by remember { mutableIntStateOf(2) }
     var sharpness by remember { mutableFloatStateOf(1.0f) }
-    var useAi by remember { mutableStateOf(true) }
-    var progress by remember { mutableFloatStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var aiAvailable by remember { mutableStateOf(RealEsrganUpscaler.isAvailable(context)) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -171,103 +174,35 @@ fun EnhanceTool() {
         "Enhance offline di HP — tanpa server, tanpa internet, selalu jalan.",
         style = MaterialTheme.typography.bodySmall,
     )
-    // Mode: AI Real-ESRGAN x4plus (67 MB, gratis, di HP) atau Offline cepat.
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = useAi,
-            onClick = { useAi = true },
-            enabled = aiAvailable,
-            label = { Text("AI (Real-ESRGAN)") },
-        )
-        FilterChip(
-            selected = !useAi,
-            onClick = { useAi = false },
-            label = { Text("Offline (cepat)") },
-        )
-    }
-    if (!aiAvailable) {
-        Text(
-            "Model AI (67 MB) belum ada di HP. Unduh sekali dari Hugging Face (gratis), " +
-                "lalu tersimpan dan dipakai offline selamanya. APK tetap kecil karena model tidak ikut di APK.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        OutlinedButton(
-            onClick = {
-                busy = true
-                status = "Mengunduh model AI (67 MB)..."
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) {
-                            RealEsrganUpscaler.downloadModel(context) { p ->
-                                android.os.Handler(android.os.Looper.getMainLooper()).post { progress = p }
-                            }
-                        }
-                        aiAvailable = true
-                        status = "Model AI sudah terunduh. Pilih mode AI, lalu Enhance."
-                    } catch (e: Exception) {
-                        status = "Gagal mengunduh model: ${e.message}"
-                    }
-                    busy = false
-                }
-            },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (busy) "Mengunduh... ${(progress * 100).toInt()}%" else "Download Model AI (67 MB)") }
-    } else if (useAi) {
-        Text(
-            "AI 4x gratis (model 67 MB, sudah di dalam APK). Foto di-downscale dulu ke max 768px, " +
-                "hasil akhir sampai ~3072px. Di HP kentang bisa 1-3 menit — jangan tutup aplikasi.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(2, 4).forEach { value ->
             FilterChip(selected = scale == value, onClick = { scale = value }, label = { Text("${value}x") })
         }
     }
-    if (!useAi) {
-        Text("Ketajaman: ${"%.1f".format(sharpness)}", style = MaterialTheme.typography.bodySmall)
-        Slider(
-            value = sharpness,
-            onValueChange = { sharpness = it },
-            valueRange = 0.5f..1.5f,
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    Text("Ketajaman: ${"%.1f".format(sharpness)}", style = MaterialTheme.typography.bodySmall)
+    Slider(
+        value = sharpness,
+        onValueChange = { sharpness = it },
+        valueRange = 0.5f..1.5f,
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth(),
+    )
     Button(
         enabled = !busy,
         modifier = Modifier.fillMaxWidth(),
         onClick = {
             busy = true
-            progress = 0f
-            status = if (useAi) "AI sedang bekerja di HP..." else "Memproses offline di HP, tunggu sebentar..."
+            status = "Memproses offline di HP, tunggu sebentar..."
             scope.launch {
                 try {
                     val (bytes, image) = withContext(Dispatchers.IO) {
-                        if (useAi) {
-                            // Model AI hanya 4x. Untuk 2x, jalankan 4x lalu turunkan ke 2x.
-                            // Progress di-update di Main thread (Compose state
-                            // tidak aman diubah dari thread IO).
-                            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-                            val ai4x = RealEsrganUpscaler.upscale4x(context, source) { p ->
-                                mainHandler.post { progress = p }
-                            }
-                            val enhanced = if (scale == 2) {
-                                Bitmap.createScaledBitmap(ai4x, ai4x.width / 2, ai4x.height / 2, true)
-                            } else ai4x
-                            val output = OfflineEnhancer.toJpeg(enhanced, 95)
-                            output to decode(output, 4096)
-                        } else {
-                            val enhanced = OfflineEnhancer.enhance(source, scale, sharpness)
-                            val output = OfflineEnhancer.toJpeg(enhanced, 95)
-                            output to decode(output, 4096)
-                        }
+                        val enhanced = OfflineEnhancer.enhance(source, scale, sharpness)
+                        val output = OfflineEnhancer.toJpeg(enhanced, 95)
+                        output to decode(output, 4096)
                     }
                     result = bytes
                     preview = image
-                    status = if (useAi) "Selesai (AI Real-ESRGAN). Geser gambar untuk membandingkan."
-                    else "Selesai (offline). Geser gambar untuk membandingkan."
+                    status = "Selesai (offline). Geser gambar untuk membandingkan."
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -277,13 +212,7 @@ fun EnhanceTool() {
             }
         },
     ) { Text(if (busy) "Memproses..." else "Enhance") }
-    if (busy) {
-        LinearProgressIndicator(
-            progress = { if (useAi) progress else 0f },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (useAi) Text("AI: ${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
-    }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onBackground)
     result?.let { bytes ->
         FilledTonalButton(
