@@ -117,23 +117,16 @@ object RealEsrganUpscaler {
         val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
         buffer.put(bytes)
         buffer.rewind()
+        // CPU saja (XNNPACK). tensorflow-lite-gpu sengaja TIDAK dipakai:
+        // AAR-nya mendeklarasikan namespace yang sama dengan tensorflow-lite
+        // (org.tensorflow.lite) sehingga manifest merger gagal di GitHub
+        // Actions: "Namespace 'org.tensorflow.lite' is used in multiple
+        // modules and/or libraries". CPU lebih lambat, tapi build jalan.
         val options = Interpreter.Options().apply {
             numThreads = max(2, min(4, Runtime.getRuntime().availableProcessors()))
             setUseXNNPACK(true)
         }
-        // Coba GPU dulu, kalau HP tidak mendukung delegate-nya, jatuh ke CPU.
-        // (GpuDelegate dibuat di dalam try — kalau gagal, Interpreter CPU dipakai.)
-        return try {
-            val gpuOptions = Interpreter.Options().apply {
-                numThreads = options.numThreads
-                setUseXNNPACK(true)
-            }
-            val delegate = org.tensorflow.lite.gpu.GpuDelegate()
-            gpuOptions.addDelegate(delegate)
-            Interpreter(buffer, gpuOptions)
-        } catch (_: Throwable) {
-            Interpreter(buffer, options)
-        }
+        return Interpreter(buffer, options)
     }
 
     /**

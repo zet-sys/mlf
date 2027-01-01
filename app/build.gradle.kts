@@ -111,9 +111,10 @@ dependencies {
   implementation(libs.lottie.compose)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
-  // AI Enhance: Real-ESRGAN x4plus (TFLite, model 67 MB di assets, gratis/BSD)
+  // AI Enhance: Real-ESRGAN x4plus (TFLite, gratis/BSD).
+  // HANYA tensorflow-lite, tanpa tensorflow-lite-gpu: AAR GPU mendeklarasikan
+  // namespace org.tensorflow.lite yang sama, manifest merger gagal di CI.
   implementation(libs.tensorflow.lite)
-  implementation(libs.tensorflow.lite.gpu)
   // Nekopoi: pemutar HLS langsung di APK (ExoPlayer / Media3)
   implementation(libs.media3.exoplayer)
   implementation(libs.media3.ui)
