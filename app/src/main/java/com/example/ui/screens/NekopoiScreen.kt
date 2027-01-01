@@ -109,7 +109,7 @@ fun NekopoiTool() {
                 status = if (list.isEmpty()) "Tidak ada hasil. Coba kata kunci / kategori lain."
                 else "${list.size} item — halaman $p"
             }.onFailure {
-                status = "Gagal: ${it.message}. Kalau pakai Indosat/IOH, situs ini diblokir provider — APK sudah coba lewat proxy, kalau tetap gagal aktifkan VPN / DNS pribadi (1.1.1.1) lalu tap Muat Daftar lagi."
+                status = "Gagal: ${it.message}. Kalau pakai Indosat/IOH, situs ini diblokir provider — APK sudah coba DoH, koneksi langsung, dan proxy, kalau tetap gagal aktifkan VPN / DNS pribadi (1.1.1.1) lalu tap Muat Daftar lagi."
             }
             busy = false
         }

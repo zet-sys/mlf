@@ -121,13 +121,28 @@ object NekopoiRepository {
     // terakhir coba AllOrigins sebagai cadangan.
     private fun isBlockedError(e: Throwable): Boolean {
         val msg = (e.message ?: "") + " " + (e.cause?.message ?: "")
+        // PENTING: di HP user, blokir Indosat sekarang BUKAN lagi sertifikat
+        // *.ioh.co.id, melainkan IP blokir 103.173.75.28 yang di-blackhole:
+        // koneksi ke sana timeout 30 detik ("failed to connect ...
+        // after 30000ms"). Error itu HARUS dianggap blokir supaya fallback
+        // DoH jalan — versi sebelumnya hanya mengenali error sertifikat,
+        // jadi timeout ini langsung dilempar dan DoH tidak pernah dicoba.
+        // Itulah kenapa Nekopoi "masih gitu" di screenshot 02:37 WIB.
         return msg.contains("not verified", ignoreCase = true) ||
             msg.contains("ioh.co.id", ignoreCase = true) ||
             msg.contains("certificate", ignoreCase = true) ||
             msg.contains("UnknownHost", ignoreCase = true) ||
             msg.contains("No address associated", ignoreCase = true) ||
             msg.contains("SSLHandshake", ignoreCase = true) ||
-            msg.contains("Connection reset", ignoreCase = true)
+            msg.contains("Connection reset", ignoreCase = true) ||
+            msg.contains("failed to connect", ignoreCase = true) ||
+            msg.contains("timed out", ignoreCase = true) ||
+            msg.contains("timeout", ignoreCase = true) ||
+            msg.contains("SocketTimeout", ignoreCase = true) ||
+            msg.contains("ConnectException", ignoreCase = true) ||
+            msg.contains("No route to host", ignoreCase = true) ||
+            msg.contains("Network is unreachable", ignoreCase = true) ||
+            msg.contains("Unable to resolve host", ignoreCase = true)
     }
 
     // SSLSocketFactory yang memaksa SNI = hostname asli saat konek ke IP.
@@ -169,7 +184,7 @@ object NekopoiRepository {
         var last: Throwable? = null
         for (ip in ips) {
             try {
-                val ipUrl = URL("https", ip, orig.port, orig.file)
+                val ipUrl = URL("https", ip, if (orig.port == -1) 443 else orig.port, orig.file)
                 val conn = ipUrl.openConnection() as javax.net.ssl.HttpsURLConnection
                 conn.connectTimeout = 30000
                 conn.readTimeout = 30000
@@ -205,11 +220,11 @@ object NekopoiRepository {
         throw last ?: IllegalStateException("DoH gagal untuk $host")
     }
 
-    private fun fetchOnce(url: String): String {
+    private fun fetchOnce(url: String, connectTimeoutMs: Int = 30000): String {
         var current = url
         repeat(4) {
             val conn = URL(current).openConnection() as HttpURLConnection
-            conn.connectTimeout = 30000
+            conn.connectTimeout = connectTimeoutMs
             conn.readTimeout = 30000
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("User-Agent", UA)
@@ -231,43 +246,58 @@ object NekopoiRepository {
         error("Terlalu banyak redirect untuk $url")
     }
 
-    // Cadangan terakhir saja — sering 522 karena Cloudflare situs ini
-    // menolak proxy tersebut. Jangan andalkan ini sebagai jalan utama.
+    // Cadangan terakhir — pakai endpoint /get AllOrigins (bukan /raw).
+    // /raw mengembalikan 522 untuk situs Cloudflare ini, tapi /get
+    // mengembalikan HTTP 200 dengan JSON {"contents": "<html>..."}.
+    // Ini penting kalau ISP juga memblokir lewat SNI (DPI): koneksi ke
+    // allorigins.win tidak diblokir karena SNI-nya bukan nekopoi.care,
+    // dan AllOrigins yang mengambil halaman itu dari servernya.
     private fun fetchViaProxy(url: String): String {
         val enc = URLEncoder.encode(url, "UTF-8")
-        val html = fetchOnce("https://api.allorigins.win/raw?url=$enc")
+        val json = fetchOnce("https://api.allorigins.win/get?url=$enc")
+        val html = try {
+            org.json.JSONObject(json).optString("contents", "")
+        } catch (_: Exception) {
+            ""
+        }
         if (html.contains("nk-post-card", ignoreCase = true) ||
-            html.contains("nk-search-item", ignoreCase = true)
+            html.contains("nk-search-item", ignoreCase = true) ||
+            html.contains("nekopoi", ignoreCase = true)
         ) return html
         error("Proxy mengembalikan halaman yang bukan Nekopoi")
     }
 
     fun fetchHtml(url: String): String {
-        return try {
-            fetchOnce(url)
+        // Urutan BARU: DoH DULUAN, baru langsung, terakhir proxy.
+        // Alasan: kalau DNS ISP memblokir, koneksi langsung ke IP blokir
+        // (103.173.75.28) akan timeout 30 detik dulu sebelum DoH dicoba —
+        // user menunggu lama dan akhirnya gagal. DoH hanya menambah satu
+        // request cepat ke dns.google, dan tetap jalan baik pakai VPN
+        // maupun tidak (IP Cloudflare yang dikembalikan itu IP asli).
+        // Kalau dns.google gagal, langsung dicoba sebagai cadangan.
+        var lastError: Throwable? = null
+        try {
+            return fetchViaDoh(url)
         } catch (e: Throwable) {
-            // Hanya fallback kalau penyebabnya terlihat seperti blokir
-            // provider / sertifikat / DNS. Error lain (mis. 404) jangan
-            // disamarkan lewat fallback.
-            if (!isBlockedError(e)) throw e
-            // 1) DoH + IP langsung (paling bisa diandalkan tanpa VPN)
-            try {
-                return fetchViaDoh(url)
-            } catch (_: Throwable) {
-                // lanjut ke proxy
-            }
-            // 2) Proxy sebagai cadangan terakhir
-            try {
-                fetchViaProxy(url)
-            } catch (_: Throwable) {
-                throw IllegalStateException(
-                    "nekopoi.care diblokir provider (sertifikat *.ioh.co.id / Indosat). " +
-                        "APK sudah coba DNS-over-HTTPS dan proxy, tetap gagal. " +
-                        "Aktifkan VPN / DNS pribadi (1.1.1.1), lalu coba lagi. " +
-                        "Error asli: ${e.message}"
-                )
-            }
+            lastError = e
         }
+        try {
+            return fetchOnce(url, connectTimeoutMs = 15000)
+        } catch (e: Throwable) {
+            if (!isBlockedError(e) && lastError == null) throw e
+            lastError = e
+        }
+        try {
+            return fetchViaProxy(url)
+        } catch (_: Throwable) {
+            // lanjut ke error akhir di bawah
+        }
+        throw IllegalStateException(
+            "nekopoi.care diblokir provider (Indosat/IOH). " +
+                "APK sudah coba DNS-over-HTTPS, koneksi langsung, dan proxy, tetap gagal. " +
+                "Aktifkan VPN / DNS pribadi (1.1.1.1), lalu coba lagi. " +
+                "Error asli: ${lastError?.message}"
+        )
     }
 
     fun buildUrl(query: String?, category: String?): String = when {
