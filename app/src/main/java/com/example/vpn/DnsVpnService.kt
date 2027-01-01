@@ -59,11 +59,23 @@ object DnsVpnController {
     private val _isRunning = MutableStateFlow(false)
     val isRunning: StateFlow<Boolean> = _isRunning
 
+    // Ad Blocker (DNS): NYALA OTOMATIS saat VPN dinyalakan — itu yang
+    // diminta user. Bisa dimatikan manual dari kartu VPN di Nekopoi
+    // tanpa mematikan VPN-nya. Tidak ada gunanya kalau VPN mati, karena
+    // pemblokiran DNS-nya berjalan di dalam service VPN ini.
+    private val _isAdBlockOn = MutableStateFlow(false)
+    val isAdBlockOn: StateFlow<Boolean> = _isAdBlockOn
+
     internal fun setRunning(v: Boolean) {
         _isRunning.value = v
     }
 
+    fun setAdBlock(on: Boolean) {
+        _isAdBlockOn.value = on
+    }
+
     fun start(context: Context) {
+        _isAdBlockOn.value = true // VPN nyala -> Ad Blocker ikut nyala
         val intent = Intent(context, DnsVpnService::class.java)
             .setAction(DnsVpnService.ACTION_START)
         androidx.core.content.ContextCompat.startForegroundService(context, intent)
@@ -137,7 +149,12 @@ class DnsVpnService : VpnService() {
         }
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("VPN Anti-Blokir aktif")
-            .setContentText("DNS via 1.1.1.1 (DoH) — Nekopoi bisa dibuka tanpa VPN beneran.")
+            .setContentText(
+                if (DnsVpnController.isAdBlockOn.value)
+                    "DNS via 1.1.1.1 (DoH) + Ad Blocker — Nekopoi bisa dibuka tanpa VPN beneran."
+                else
+                    "DNS via 1.1.1.1 (DoH) — Nekopoi bisa dibuka tanpa VPN beneran."
+            )
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setOngoing(true)
             .build()
@@ -215,6 +232,16 @@ class DnsVpnService : VpnService() {
         val udpLen = ((packet[udpOff + 4].toInt() and 0xFF) shl 8) or (packet[udpOff + 5].toInt() and 0xFF)
         if (udpLen < 8 || packet.size < udpOff + udpLen) return null
         val dnsQuery = packet.copyOfRange(udpOff + 8, udpOff + udpLen)
+        // Ad Blocker (DNS): kalau nama domain yang ditanya adalah domain
+        // iklan/tracker, jawab NXDOMAIN — iklannya tidak pernah dimuat,
+        // jadi tidak ada banner/popup dari domain itu yang sempat tampil.
+        if (DnsVpnController.isAdBlockOn.value) {
+            val name = parseQname(dnsQuery)
+            if (name != null && AdBlockList.isBlocked(name)) {
+                val nx = buildNxdomainPayload(dnsQuery) ?: return null
+                return buildResponse(srcIp, dstIp, srcPort, nx)
+            }
+        }
         val dnsAnswer = forwardViaDoh(dnsQuery) ?: return null
         return buildResponse(srcIp, dstIp, srcPort, dnsAnswer)
     }
@@ -317,8 +344,88 @@ class DnsVpnService : VpnService() {
         return if (result == 0) 0xFFFF else result
     }
 
+    // Baca nama domain (QNAME) dari pesan query DNS. Null kalau tidak
+    // bisa diparse.
+    private fun parseQname(query: ByteArray): String? {
+        if (query.size < 13) return null
+        val labels = mutableListOf<String>()
+        var i = 12
+        while (i < query.size) {
+            val len = query[i].toInt() and 0xFF
+            if (len == 0) {
+                return labels.joinToString(".").lowercase().trimEnd('.')
+            }
+            if (len and 0xC0 != 0) return null // pointer kompresi — bukan query biasa
+            if (i + 1 + len > query.size) return null
+            labels += String(query, i + 1, len, Charsets.UTF_8)
+            i += 1 + len
+        }
+        return null
+    }
+
+    // Jawaban NXDOMAIN untuk query yang diblokir: salin ID + pertanyaan
+    // dari query, flag 0x8183 (response + NXDOMAIN), tanpa jawaban.
+    private fun buildNxdomainPayload(query: ByteArray): ByteArray? {
+        if (query.size < 12) return null
+        var i = 12
+        while (i < query.size) {
+            val len = query[i].toInt() and 0xFF
+            if (len == 0) {
+                val qEnd = i + 1 + 4 // terminator + QTYPE(2) + QCLASS(2)
+                if (qEnd > query.size) return null
+                val out = ByteArray(12 + (qEnd - 12))
+                query.copyInto(out, 0, 0, 2) // ID
+                out[2] = 0x81.toByte()
+                out[3] = 0x83.toByte()
+                query.copyInto(out, 4, 4, 6) // QDCOUNT
+                out[6] = 0; out[7] = 0 // ANCOUNT
+                out[8] = 0; out[9] = 0 // NSCOUNT
+                out[10] = 0; out[11] = 0 // ARCOUNT
+                query.copyInto(out, 12, 12, qEnd) // pertanyaan
+                return out
+            }
+            if (len and 0xC0 != 0) return null
+            i += 1 + len
+        }
+        return null
+    }
+
+    /**
+     * Daftar domain iklan / tracker / popup yang diblokir di level DNS
+     * saat Ad Blocker aktif. Cocokkan akhiran (suffix):
+     * "a.doubleclick.net" ikut terblokir karena berakhiran
+     * ".doubleclick.net". Sengaja TIDAK berisi shortener (ouo.io dkk.)
+     * karena link unduh Nekopoi melewati shortener itu, dan bukan
+     * domain video host (playmogo.com, streampoi, dll.).
+     */
+    private object AdBlockList {
+        private val SUFFIXES = setOf(
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "google-analytics.com", "googletagmanager.com", "adservice.google.com",
+            "adsense.google.com", "adsafeprotected.com", "adnxs.com",
+            "amazon-adsystem.com", "criteo.com", "criteo.net", "outbrain.com",
+            "taboola.com", "popads.net", "popcash.net", "adcash.com",
+            "propellerads.com", "exoclick.com", "juicyads.com", "adsterra.com",
+            "hilltopads.com", "clickadu.com", "mgid.com", "revcontent.com",
+            "scorecardresearch.com", "quantserve.com", "moatads.com",
+            "adsrvr.org", "pubmatic.com", "rubiconproject.com",
+            "smartadserver.com", "casalemedia.com", "advertising.com",
+            "rlcdn.com", "demdex.net", "bluekai.com", "agkn.com",
+            "mathtag.com", "addthis.com", "sharethis.com",
+            "connect.facebook.net", "hotjar.com", "lijit.com", "openx.net",
+            "serving-sys.com", "zedo.com", "adform.net", "trafficjunky.net",
+            "trafficstars.com", "plugrush.com",
+        )
+
+        fun isBlocked(host: String): Boolean {
+            val h = host.lowercase().trimEnd('.')
+            return SUFFIXES.any { h == it || h.endsWith(".$it") }
+        }
+    }
+
     private fun stopVpn() {
         running = false
+        DnsVpnController.setAdBlock(false)
         runCatching { tun?.close() }
         tun = null
         DnsVpnController.setRunning(false)

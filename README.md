@@ -565,3 +565,18 @@ Token captcha hasil puzzle manusia kadang ditolak Roblox di jalur
 API ini — kalau begitu, UI menawarkan daftar lewat form web
 (RobloxSignupWebView) sebagai cadangan, yang selalu bisa karena
 jalur resmi. Daftar berulang dari satu IP cepat kena rate limit 429.
+
+## Nekopoi — Ad Blocker otomatis + anti-redirect pemutar
+
+- **Ad Blocker (DNS):** begitu tombol VPN Anti-Blokir dinyalakan,
+  Ad Blocker ikut nyala otomatis (bisa dimatikan sendiri dari kartu
+  VPN tanpa mematikan VPN). `DnsVpnService` memeriksa nama domain
+  di setiap query DNS; kalau domainnya ada di daftar iklan/tracker
+  (doubleclick, googlesyndication, popads, adsterra, exoclick, dll.),
+  query dijawab NXDOMAIN — iklan tidak pernah dimuat. Shortener
+  (ouo.io dkk.) sengaja tidak diblokir karena link unduh melewatinya.
+- **Anti-redirect pemutar WebView:** kalau halaman embed mencoba
+  memindahkan halaman utama ke situs lain (iklan/popup), navigasi
+  itu diblokir dan WebView otomatis balik ke halaman video-nya.
+  Popup (window.open) dimatikan. Redirect server dan resource video
+  (CDN, .m3u8) tidak kena aturan ini.

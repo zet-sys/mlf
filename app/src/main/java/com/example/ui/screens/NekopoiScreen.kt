@@ -7,6 +7,7 @@ import android.net.VpnService
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -81,6 +82,14 @@ import kotlinx.coroutines.withContext
  *     yang hanya mengalihkan DNS sistem ke 1.1.1.1 lewat DoH — cukup
  *     untuk melewati blokir DNS Indosat, tanpa server VPN beneran
  *     (lihat DnsVpnService.kt). Nyalakan kalau daftar gagal dimuat.
+ *     Saat VPN dinyalakan, Ad Blocker (DNS) ikut nyala otomatis:
+ *     query DNS ke domain iklan/tracker dijawab NXDOMAIN, jadi banner
+ *     dan popup iklan tidak sempat dimuat. Bisa dimatikan sendiri dari
+ *     kartu VPN tanpa mematikan VPN-nya.
+ *  5. Pemutar WebView anti-redirect: kalau halaman embed mencoba
+ *     pindah ke situs lain (iklan/popup yang mengubah halaman utama),
+ *     navigasi itu diblokir dan WebView otomatis balik ke halaman
+ *     video-nya. Jendela popup (window.open) juga dimatikan.
  *
  * 18+ only: gate ditampilkan dulu, state disimpan per-sesi (rememberSaveable).
  * Thumbnail dimuat via Coil (sudah dipakai proyek ini).
@@ -355,21 +364,44 @@ fun NekopoiTool() {
 
     // ---------- tampilan daftar ----------
     // Tombol on/off VPN Anti-Blokir — nyalakan kalau daftar gagal
-    // dimuat karena diblokir provider.
+    // dimuat karena diblokir provider. Ad Blocker ikut nyala otomatis
+    // saat VPN dinyalakan (bisa dimatikan sendiri di bawah).
+    val adBlockOn by DnsVpnController.isAdBlockOn.collectAsState()
     Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-        Row(
-            Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("VPN Anti-Blokir", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    if (vpnOn) "Aktif — DNS via 1.1.1.1, Nekopoi harusnya kebuka. Matikan lagi kalau sudah selesai."
-                    else "Nyalakan kalau Nekopoi diblokir Indosat. DNS dialihkan ke 1.1.1.1 (bukan VPN full, tanpa server).",
-                    style = MaterialTheme.typography.bodySmall,
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("VPN Anti-Blokir", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (vpnOn) "Aktif — DNS via 1.1.1.1, Nekopoi harusnya kebuka. Matikan lagi kalau sudah selesai."
+                        else "Nyalakan kalau Nekopoi diblokir Indosat. DNS dialihkan ke 1.1.1.1 (bukan VPN full, tanpa server).",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(checked = vpnOn, onCheckedChange = { setVpn(it) })
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Blokir Iklan (DNS)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (!vpnOn) "Otomatis aktif saat VPN dinyalakan."
+                        else if (adBlockOn) "Aktif — domain iklan/tracker dijawab NXDOMAIN, jadi iklan tidak dimuat."
+                        else "Mati — iklan dari domain iklan/tracker bisa tampil lagi.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(
+                    checked = adBlockOn,
+                    onCheckedChange = { DnsVpnController.setAdBlock(it) },
+                    enabled = vpnOn,
                 )
             }
-            Switch(checked = vpnOn, onCheckedChange = { setVpn(it) })
         }
     }
     Spacer(Modifier.height(8.dp))
@@ -470,10 +502,20 @@ private fun NekopoiPlayer(m3u8Url: String) {
  * fetch karena Cloudflare, atau host yang sudah mati).
  * WebView adalah browser sungguhan, jadi pemutar embed-nya jalan normal
  * di sini, lengkap dengan tombol fullscreen.
+ *
+ * Anti-redirect: embed video sering disisipi iklan yang mencoba
+ * memindahkan halaman utama ke situs lain (atau membuka popup).
+ * - Navigasi frame utama ke host selain host embed diblokir dan
+ *   WebView otomatis balik ke halaman video-nya.
+ * - Popup (window.open) dimatikan (setSupportMultipleWindows(false)).
+ * Redirect server (3xx) dan resource video (CDN, .m3u8, segmen) TIDAK
+ * kena aturan ini — yang dicegat hanya navigasi halaman utama yang
+ * dipicu klik/JS iklan.
  */
 @Composable
 private fun NekopoiWebPlayer(embedUrl: String) {
     val context = LocalContext.current
+    val allowedHost = remember(embedUrl) { Uri.parse(embedUrl).host }
     AndroidView(
         factory = { ctx ->
             WebView(ctx).apply {
@@ -488,7 +530,27 @@ private fun NekopoiWebPlayer(embedUrl: String) {
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
-                webViewClient = WebViewClient()
+                settings.setSupportMultipleWindows(false)
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
+                        // Hanya cegat navigasi frame utama. Sub-frame /
+                        // resource (video, CDN) tidak lewat sini.
+                        if (!request.isForMainFrame) return false
+                        val host = request.url.host ?: return false
+                        if (host == allowedHost) return false
+                        // Iklan / redirect nakal: blokir, balik ke video.
+                        Toast.makeText(
+                            context,
+                            "Iklan diblokir — kembali ke video",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        view.loadUrl(embedUrl)
+                        return true
+                    }
+                }
                 webChromeClient = object : WebChromeClient() {
                     private var customView: View? = null
                     private var customViewCallback: CustomViewCallback? = null
