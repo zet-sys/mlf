@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.net.VpnService
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
@@ -24,10 +26,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +51,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.example.data.remote.NekopoiRepository
+import com.example.vpn.DnsVpnController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -70,6 +77,10 @@ import kotlinx.coroutines.withContext
  *        yang aktif macet / tidak bisa diputar.
  *  3. Unduh: link di situs ini kebanyakan dibungkus shortener, jadi
  *     dibuka manual di browser — TIDAK di-bypass otomatis di APK.
+ *  4. Tombol VPN Anti-Blokir (on/off) di atas daftar: sebuah VpnService
+ *     yang hanya mengalihkan DNS sistem ke 1.1.1.1 lewat DoH — cukup
+ *     untuk melewati blokir DNS Indosat, tanpa server VPN beneran
+ *     (lihat DnsVpnService.kt). Nyalakan kalau daftar gagal dimuat.
  *
  * 18+ only: gate ditampilkan dulu, state disimpan per-sesi (rememberSaveable).
  * Thumbnail dimuat via Coil (sudah dipakai proyek ini).
@@ -108,6 +119,29 @@ fun NekopoiTool() {
     var playingServer by remember { mutableStateOf<String?>(null) }
     var webEmbedUrl by remember { mutableStateOf<String?>(null) }
     var webServer by remember { mutableStateOf<String?>(null) }
+
+    // ---------- tombol VPN Anti-Blokir ----------
+    val vpnOn by DnsVpnController.isRunning.collectAsState()
+    val vpnLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            DnsVpnController.start(context)
+        }
+    }
+    fun setVpn(on: Boolean) {
+        if (on) {
+            // Minta izin sistem sekali (dialog "izinkan VPN?") kalau belum.
+            val prepare = VpnService.prepare(context)
+            if (prepare == null) {
+                DnsVpnController.start(context)
+            } else {
+                vpnLauncher.launch(prepare)
+            }
+        } else {
+            DnsVpnController.stop(context)
+        }
+    }
 
     fun loadList(resetPage: Boolean = false) {
         if (resetPage) page = 1
@@ -320,6 +354,25 @@ fun NekopoiTool() {
     }
 
     // ---------- tampilan daftar ----------
+    // Tombol on/off VPN Anti-Blokir — nyalakan kalau daftar gagal
+    // dimuat karena diblokir provider.
+    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("VPN Anti-Blokir", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (vpnOn) "Aktif — DNS via 1.1.1.1, Nekopoi harusnya kebuka. Matikan lagi kalau sudah selesai."
+                    else "Nyalakan kalau Nekopoi diblokir Indosat. DNS dialihkan ke 1.1.1.1 (bukan VPN full, tanpa server).",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = vpnOn, onCheckedChange = { setVpn(it) })
+        }
+    }
+    Spacer(Modifier.height(8.dp))
     Input(query, "Cari judul (kosongkan = beranda)") { query = it }
     Input(category, "Kategori, mis. hentai (opsional)") { category = it }
     Button(

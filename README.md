@@ -511,3 +511,19 @@ Catatan: /setup mengunggah model 67 MB ke GitHub via API (limit blob
 100 MB, base64 ~89 MB) — bisa lambat. Kalau /setup gagal di file ini,
 opsi berikutnya adalah download-on-demand: model diunduh sekali di HP
 saat pertama pakai AI, lalu tersimpan dan offline selamanya.
+
+## Nekopoi — Tombol VPN Anti-Blokir (on/off)
+
+Indosat/IOH memblokir nekopoi.care lewat DNS (DNS ISP mengembalikan IP
+halaman blokir + sertifikat *.ioh.co.id). DoH/proxy di dalam kode
+kadang masih gagal di HP, jadi ada tombol **VPN Anti-Blokir** di atas
+daftar Nekopoi.
+
+Jujur: ini BUKAN VPN full (tidak ada server) — ini VpnService yang
+hanya mengalihkan query DNS sistem ke 1.1.1.1 lewat DNS-over-HTTPS
+(`DnsVpnService.kt`, route /32 hanya untuk 1.1.1.1/1.0.0.1, trafik
+lain tetap langsung). Karena blokirnya DNS saja, itu cukup: DNS yang
+dijawab 1.1.1.1 mengembalikan IP Cloudflare asli + sertifikat benar.
+
+Cara pakai: nyalakan tombolnya, izinkan dialog VPN sistem sekali,
+lalu tap "Muat Daftar". Matikan lagi kalau sudah selesai.

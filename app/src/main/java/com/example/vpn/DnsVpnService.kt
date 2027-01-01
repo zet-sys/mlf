@@ -1,0 +1,328 @@
+package com.example.vpn
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import android.content.pm.ServiceInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import okhttp3.Dns
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.InetAddress
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * Tombol VPN Anti-Blokir untuk Nekopoi.
+ *
+ * Jujur dulu: ini BUKAN VPN full kayak 1.1.1.1 WARP — VPN full butuh
+ * server sendiri buat meneruskan semua trafik, dan kita tidak punya
+ * server itu. Ini "VPN DNS": sebuah VpnService yang HANYA mengalihkan
+ * query DNS sistem ke 1.1.1.1 lewat DNS-over-HTTPS (jalur aman).
+ *
+ * Kenapa itu cukup: blokir Indosat/IOH terhadap nekopoi.care adalah
+ * blokir DNS — DNS ISP mengembalikan IP halaman blokir (103.173.75.28 /
+ * sertifikat *.ioh.co.id). Kalau DNS-nya dijawab 1.1.1.1, alamat yang
+ * didapat adalah IP Cloudflare asli situs itu, sertifikatnya benar,
+ * dan situs langsung kebuka — tanpa perlu VPN beneran, tanpa server,
+ * tanpa akun, dan trafik video tetap langsung (tidak lewat perantara).
+ *
+ * Cara kerja:
+ *  - VpnService hanya menambahkan route /32 untuk 1.1.1.1 dan 1.0.0.1
+ *    (server DNS-nya), BUKAN 0.0.0.0/0 — jadi HANYA paket DNS yang
+ *    masuk ke tunnel; trafik lain (termasuk video) tetap langsung.
+ *  - Sistem mengirim query DNS (UDP port 53) ke 1.1.1.1 lewat tunnel.
+ *    Service membaca paket itu, meneruskan isi DNS-nya lewat DoH
+ *    (HTTPS POST ke dns.google, IP-nya di-hardcode 8.8.8.8/8.8.4.4
+ *    supaya tidak ada lookup yang muter balik ke tunnel), lalu
+ *    menulis jawaban DNS-nya kembali ke tunnel.
+ *  - Kalau ISP juga mencegat port 53, DoH tetap lolos karena jalurnya
+ *    HTTPS biasa ke 8.8.8.8:443.
+ *
+ * Batasan: kalau provider memblokir juga lewat SNI (DPI yang membaca
+ * nama situs di TLS ClientHello), DNS saja tidak cukup dan tetap perlu
+ * VPN beneran / 1.1.1.1 WARP. Sejauh bukti yang ada (sertifikat
+ * *.ioh.co.id = halaman blokir DNS), blokirnya masih DNS saja.
+ */
+object DnsVpnController {
+    private val _isRunning = MutableStateFlow(false)
+    val isRunning: StateFlow<Boolean> = _isRunning
+
+    internal fun setRunning(v: Boolean) {
+        _isRunning.value = v
+    }
+
+    fun start(context: Context) {
+        val intent = Intent(context, DnsVpnService::class.java)
+            .setAction(DnsVpnService.ACTION_START)
+        androidx.core.content.ContextCompat.startForegroundService(context, intent)
+    }
+
+    fun stop(context: Context) {
+        val intent = Intent(context, DnsVpnService::class.java)
+            .setAction(DnsVpnService.ACTION_STOP)
+        context.startService(intent)
+    }
+}
+
+class DnsVpnService : VpnService() {
+
+    companion object {
+        const val ACTION_START = "com.example.vpn.START"
+        const val ACTION_STOP = "com.example.vpn.STOP"
+        private const val NOTIF_ID = 1001
+        private const val CHANNEL_ID = "zyegram_vpn"
+        private const val DNS_IP_1 = "1.1.1.1"
+        private const val DNS_IP_2 = "1.0.0.1"
+    }
+
+    @Volatile
+    private var running = false
+    private var tun: ParcelFileDescriptor? = null
+
+    // Client DoH — DNS-nya di-hardcode ke 8.8.8.8 / 8.8.4.4 supaya
+    // request DoH ini TIDAK perlu lookup sistem (yang justru masuk
+    // ke tunnel dan muter balik).
+    private val dohClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .dns(Dns {
+                listOf(
+                    InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 8, 8)),
+                    InetAddress.getByAddress("dns.google", byteArrayOf(8, 8, 4, 4)),
+                )
+            })
+            .build()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopVpn()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (running) return START_STICKY
+        startForegroundWithNotification()
+        running = true
+        DnsVpnController.setRunning(true)
+        thread(name = "dns-vpn", isDaemon = true) { runLoop() }
+        return START_STICKY
+    }
+
+    private fun startForegroundWithNotification() {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "VPN Anti-Blokir",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply { description = "DNS dialihkan ke 1.1.1.1 supaya situs yang diblokir provider bisa dibuka." }
+            manager.createNotificationChannel(channel)
+        }
+        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("VPN Anti-Blokir aktif")
+            .setContentText("DNS via 1.1.1.1 (DoH) — Nekopoi bisa dibuka tanpa VPN beneran.")
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setOngoing(true)
+            .build()
+        ServiceCompat.startForeground(
+            this,
+            NOTIF_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+        )
+    }
+
+    private fun runLoop() {
+        val fd = try {
+            Builder()
+                .setSession("ZyeGram Anti-Blokir")
+                .addAddress("10.8.0.2", 24)
+                .addDnsServer(DNS_IP_1)
+                .addDnsServer(DNS_IP_2)
+                .addRoute(DNS_IP_1, 32)
+                .addRoute(DNS_IP_2, 32)
+                .setMtu(1500)
+                .establish()
+        } catch (_: Exception) {
+            null
+        }
+        if (fd == null) {
+            running = false
+            DnsVpnController.setRunning(false)
+            stopSelf()
+            return
+        }
+        tun = fd
+        val input = FileInputStream(fd.fileDescriptor)
+        val output = FileOutputStream(fd.fileDescriptor)
+        val buf = ByteArray(2048)
+        try {
+            while (running) {
+                val len = try {
+                    input.read(buf)
+                } catch (_: Exception) {
+                    break
+                }
+                if (len <= 0) continue
+                val response = handlePacket(buf.copyOf(len)) ?: continue
+                try {
+                    output.write(response)
+                } catch (_: Exception) {
+                    break
+                }
+            }
+        } finally {
+            runCatching { input.close() }
+            runCatching { output.close() }
+            runCatching { fd.close() }
+            tun = null
+            running = false
+            DnsVpnController.setRunning(false)
+        }
+    }
+
+    // Terima satu paket IPv4 dari tunnel. Kalau itu query DNS (UDP/53),
+    // teruskan lewat DoH dan kembalikan paket jawaban. Selain itu null.
+    private fun handlePacket(packet: ByteArray): ByteArray? {
+        if (packet.size < 28) return null
+        if ((packet[0].toInt() shr 4) != 4) return null // bukan IPv4
+        val ihl = (packet[0].toInt() and 0x0F) * 4
+        if (packet.size < ihl + 8) return null
+        if (packet[9].toInt() != 17) return null // bukan UDP
+        val srcIp = packet.copyOfRange(12, 16)
+        val dstIp = packet.copyOfRange(16, 20)
+        val udpOff = ihl
+        val srcPort = ((packet[udpOff].toInt() and 0xFF) shl 8) or (packet[udpOff + 1].toInt() and 0xFF)
+        val dstPort = ((packet[udpOff + 2].toInt() and 0xFF) shl 8) or (packet[udpOff + 3].toInt() and 0xFF)
+        if (dstPort != 53) return null
+        val udpLen = ((packet[udpOff + 4].toInt() and 0xFF) shl 8) or (packet[udpOff + 5].toInt() and 0xFF)
+        if (udpLen < 8 || packet.size < udpOff + udpLen) return null
+        val dnsQuery = packet.copyOfRange(udpOff + 8, udpOff + udpLen)
+        val dnsAnswer = forwardViaDoh(dnsQuery) ?: return null
+        return buildResponse(srcIp, dstIp, srcPort, dnsAnswer)
+    }
+
+    private fun forwardViaDoh(query: ByteArray): ByteArray? {
+        val request = Request.Builder()
+            .url("https://dns.google/dns-query")
+            .post(query.toRequestBody("application/dns-message".toMediaType()))
+            .header("Accept", "application/dns-message")
+            .build()
+        return try {
+            dohClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                resp.body?.bytes()?.takeIf { it.isNotEmpty() }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // Bangun paket IPv4 + UDP jawaban: IP src/dst dibalik, UDP dari
+    // port 53 ke port asal, checksum dihitung ulang.
+    private fun buildResponse(
+        origSrcIp: ByteArray,
+        origDstIp: ByteArray,
+        origSrcPort: Int,
+        dnsPayload: ByteArray,
+    ): ByteArray {
+        val udpLen = 8 + dnsPayload.size
+        val totalLen = 20 + udpLen
+        val out = ByteArray(totalLen)
+        out[0] = 0x45
+        out[1] = 0
+        out[2] = (totalLen shr 8).toByte()
+        out[3] = totalLen.toByte()
+        out[4] = 0
+        out[5] = 0
+        out[6] = 0x40 // DF
+        out[7] = 0
+        out[8] = 64 // TTL
+        out[9] = 17 // UDP
+        // checksum IP dihitung di bawah (offset 10-11)
+        origDstIp.copyInto(out, 12) // src = server DNS (1.1.1.1)
+        origSrcIp.copyInto(out, 16) // dst = HP
+        val ipChecksum = checksum(out, 0, 20)
+        out[10] = (ipChecksum shr 8).toByte()
+        out[11] = ipChecksum.toByte()
+        // UDP header
+        out[20] = 0
+        out[21] = 53
+        out[22] = (origSrcPort shr 8).toByte()
+        out[23] = origSrcPort.toByte()
+        out[24] = (udpLen shr 8).toByte()
+        out[25] = udpLen.toByte()
+        // checksum UDP dihitung di bawah (offset 26-27)
+        dnsPayload.copyInto(out, 28)
+        val udpChecksum = udpChecksum(origDstIp, origSrcIp, out, 20, udpLen)
+        out[26] = (udpChecksum shr 8).toByte()
+        out[27] = udpChecksum.toByte()
+        return out
+    }
+
+    // Checksum 16-bit one's complement atas byte range (dihitung
+    // dengan field checksum-nya sendiri = 0).
+    private fun checksum(buf: ByteArray, off: Int, len: Int): Int {
+        var sum = 0L
+        var i = off
+        while (i + 1 < off + len) {
+            sum += ((buf[i].toInt() and 0xFF) shl 8) or (buf[i + 1].toInt() and 0xFF)
+            i += 2
+        }
+        if (i < off + len) sum += (buf[i].toInt() and 0xFF) shl 8
+        while (sum ushr 16 > 0) sum = (sum and 0xFFFF) + (sum ushr 16)
+        return sum.toInt().inv() and 0xFFFF
+    }
+
+    private fun udpChecksum(
+        srcIp: ByteArray,
+        dstIp: ByteArray,
+        udpPacket: ByteArray,
+        udpOff: Int,
+        udpLen: Int,
+    ): Int {
+        var sum = 0L
+        fun add16(bytes: ByteArray, off: Int, len: Int) {
+            var i = off
+            while (i + 1 < off + len) {
+                sum += ((bytes[i].toInt() and 0xFF) shl 8) or (bytes[i + 1].toInt() and 0xFF)
+                i += 2
+            }
+            if (i < off + len) sum += (bytes[i].toInt() and 0xFF) shl 8
+        }
+        add16(srcIp, 0, 4)
+        add16(dstIp, 0, 4)
+        sum += 17 // protocol UDP
+        sum += udpLen
+        add16(udpPacket, udpOff, udpLen)
+        while (sum ushr 16 > 0) sum = (sum and 0xFFFF) + (sum ushr 16)
+        val result = sum.toInt().inv() and 0xFFFF
+        return if (result == 0) 0xFFFF else result
+    }
+
+    private fun stopVpn() {
+        running = false
+        runCatching { tun?.close() }
+        tun = null
+        DnsVpnController.setRunning(false)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    }
+
+    override fun onDestroy() {
+        stopVpn()
+        super.onDestroy()
+    }
+}
