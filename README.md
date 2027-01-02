@@ -658,3 +658,21 @@ karena DoH-nya ke dns.google/8.8.8.8 yang tidak ada di route.)
 - Chat Global: riwayat pesan dihapus otomatis tiap jam 00.00 WIB
   (pg_cron di `supabase_chat_account.sql`, jadwal `0 17 * * *`
   UTC) supaya tabel tidak membengkak.
+
+## UI Chat Global & Panel Owner (redesain 2027-01-02)
+- Chat Global: kolom tulis tidak lagi tertutup navbar mengambang
+  (padding bawah memakai `LocalNavSpace`), ada header berikon +
+  tombol muat ulang, empty state "Belum ada pesan" saat chat masih
+  kosong, gelembung pesan membulat dengan badge OWNER, status/error
+  tampil sebagai kartu, tombol kirim bulat.
+- Panel Owner: header dengan avatar huruf awal + nama owner, 3 kartu
+  ringkasan (Menunggu / Perpanjang / Akun Aktif), judul seksi berikon
+  + hitungan, kartu akun dengan avatar + chip status (Menunggu /
+  Aktif / Habis / Perpanjang), empty state tiap seksi, pemilih durasi
+  dalam kotak berbingkai. Semua aksi tetap sama (aktivasi, perpanjang,
+  setujui/tolak permintaan, hapus akun).
+- Perbaikan SQL: `supabase_chat_account.sql` kini menyertakan
+  `GRANT SELECT, INSERT ... TO anon, authenticated` + `GRANT USAGE`
+  pada sequence id — tanpa ini PostgREST menolak dengan error 42501
+  "permission denied for table" walaupun RLS policy sudah ada
+  (policy hanya menyaring baris, GRANT-lah yang memberi hak akses).
