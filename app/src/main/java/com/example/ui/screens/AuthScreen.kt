@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -75,9 +77,14 @@ import com.example.ui.AuthState
 import com.example.ui.AuthViewModel
 
 fun openOwnerContact(context: Context) {
-    if (OWNER_CONTACT_URL.isBlank()) return
+    openUrl(context, OWNER_CONTACT_URL)
+}
+
+/** Buka tautan apa pun (WhatsApp / Telegram owner) di aplikasi luar. */
+fun openUrl(context: Context, url: String) {
+    if (url.isBlank()) return
     runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OWNER_CONTACT_URL)))
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 }
 
@@ -267,7 +274,15 @@ fun AuthScreen(authViewModel: AuthViewModel) {
         }
         AuthLayout("Menunggu Aktivasi", "Akun ${pending.username} masih menunggu aktivasi.") {
             Text("Chat owner untuk meminta aktivasi dan durasi akses (Harian, Bulanan, atau Tahunan).", color = TextSecondary)
-            if (OWNER_CONTACT_URL.isNotBlank()) GradientButton("Chat Owner", true) { openOwnerContact(context) }
+            // Kontak owner: WhatsApp (pesan sudah terisi username) + Telegram.
+            val waUrl = OWNER_WHATSAPP_URL +
+                "?text=" + Uri.encode("Halo owner, saya ${pending.username}, minta aktivasi akun ZyeGram Tools.")
+            GradientButton("Chat via WhatsApp", true) { openUrl(context, waUrl) }
+            OutlinedButton({ openUrl(context, OWNER_TELEGRAM_URL) }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Send, contentDescription = null, tint = TextPrimary)
+                Spacer(Modifier.width(8.dp))
+                Text("Chat via Telegram (@Zyexe)", color = TextPrimary)
+            }
             OutlinedButton({ authViewModel.checkPendingStatus(pending.username) }, Modifier.fillMaxWidth()) {
                 Text("Periksa Status", color = TextPrimary)
             }

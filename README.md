@@ -676,3 +676,14 @@ karena DoH-nya ke dns.google/8.8.8.8 yang tidak ada di route.)
   pada sequence id — tanpa ini PostgREST menolak dengan error 42501
   "permission denied for table" walaupun RLS policy sudah ada
   (policy hanya menyaring baris, GRANT-lah yang memberi hak akses).
+
+## Kontak owner untuk user pending (2027-01-02)
+- Layar "Menunggu Aktivasi" kini menampilkan dua tombol: **Chat via
+  WhatsApp** (`wa.me/62895321308269`, pesan sudah terisi otomatis
+  dengan username yang minta aktivasi) dan **Chat via Telegram**
+  (`t.me/Zyexe`). Sebelumnya tombol "Chat Owner" tidak pernah tampil
+  karena `OWNER_CONTACT_URL` masih kosong.
+- Kontak owner didefinisikan di `AuthConfig.kt` (`OWNER_WHATSAPP_URL`,
+  `OWNER_TELEGRAM_URL`, `OWNER_CONTACT_URL` = WhatsApp) — ganti di
+  satu tempat itu kalau nomor/username berubah. Tombol "Hubungi
+  Owner" di Kelola Akun juga memakai `OWNER_CONTACT_URL` yang sama.

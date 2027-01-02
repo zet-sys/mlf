@@ -10,4 +10,11 @@ internal const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ
 
 // Link untuk tombol "Hubungi Owner" (misal "https://t.me/usernamekamu").
 // Kalau kosong, tombol tidak tampil.
-internal const val OWNER_CONTACT_URL = ""
+internal const val OWNER_CONTACT_URL = "https://wa.me/62895321308269"
+
+// Kontak owner untuk user yang akunnya masih pending: bisa chat
+// lewat WhatsApp atau Telegram. OWNER_CONTACT_URL di atas dipakai
+// tombol "Hubungi Owner" (Kelola Akun > Perpanjang) dan mengarah
+// ke WhatsApp yang sama.
+internal const val OWNER_WHATSAPP_URL = "https://wa.me/62895321308269"
+internal const val OWNER_TELEGRAM_URL = "https://t.me/Zyexe"
