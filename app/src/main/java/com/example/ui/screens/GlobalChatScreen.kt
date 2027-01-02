@@ -86,11 +86,21 @@ fun GlobalChatScreen() {
     var lastSentAt by remember { mutableStateOf(0L) }
     val listState = rememberLazyListState()
 
+    fun friendlyError(e: Throwable): String {
+        val msg = e.message.orEmpty()
+        return if (msg.contains("PGRST205") || msg.contains("Could not find the table")) {
+            "Tabel chat belum dibuat di Supabase. Owner harus menjalankan " +
+                "supabase_chat_account.sql di Supabase SQL Editor dulu, lalu buka lagi."
+        } else {
+            "Gagal memuat chat: $msg"
+        }
+    }
+
     fun load() {
         scope.launch {
             runCatching { fetchChatMessages() }
                 .onSuccess { messages = it }
-                .onFailure { status = "Gagal memuat chat: ${it.message}" }
+                .onFailure { status = friendlyError(it) }
         }
     }
 
@@ -205,9 +215,6 @@ fun GlobalChatScreen() {
     }
 
     Column(Modifier.fillMaxSize()) {
-        OutlinedButton({ ToolsNav.open = null }, Modifier.fillMaxWidth()) {
-            Text("← Kembali")
-        }
         Text("Chat Global", style = MaterialTheme.typography.titleMedium)
         Text(
             "Ngobrol bareng semua user. Tahan pesan untuk membalas, menyalin, atau menghapus. " +

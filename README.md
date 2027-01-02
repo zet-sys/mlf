@@ -630,7 +630,7 @@ karena DoH-nya ke dns.google/8.8.8.8 yang tidak ada di route.)
 
 ## Chat Global + Kelola Akun (2027-01-02)
 
-- **Chat Global** (Tools > Online > Chat Global): ngobrol bareng
+- **Chat Global** (tab Chat di navbar bawah, sebelah Nokos): ngobrol bareng
   semua user aplikasi. Pesan tersimpan di Supabase
   (`global_chat_messages`), diambil ulang tiap 4 detik (polling).
   Bisa kirim (max 500 karakter, 1 pesan / 3 detik), balas pesan
