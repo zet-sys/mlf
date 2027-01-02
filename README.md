@@ -654,3 +654,7 @@ karena DoH-nya ke dns.google/8.8.8.8 yang tidak ada di route.)
   mengasumsikan tabel akun bernama `accounts` dengan kolom
   username / password_hash (bcrypt pgcrypto) / plan /
   expires_at / created_at / status — sesuaikan kalau beda.
+
+- Chat Global: riwayat pesan dihapus otomatis tiap jam 00.00 WIB
+  (pg_cron di `supabase_chat_account.sql`, jadwal `0 17 * * *`
+  UTC) supaya tabel tidak membengkak.

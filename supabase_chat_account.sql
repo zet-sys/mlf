@@ -288,3 +288,30 @@ begin
     return jsonb_build_object('ok', true);
 end;
 $$;
+
+-- ------------------------------------------------------------
+-- 5) Hapus riwayat chat otomatis tiap jam 00.00 WIB.
+--    Supabase pg_cron berjalan dalam UTC, jadi 00.00 WIB
+--    (UTC+7) = 17.00 UTC sehari sebelumnya.
+--    Yang dihapus: SEMUA pesan — riwayat chat direset tiap hari
+--    supaya tabel tidak membengkak. Kalau mau menyimpan 7 hari
+--    terakhir saja, ganti perintah DELETE di bawah jadi:
+--      delete from public.global_chat_messages
+--      where created_at < now() - interval '7 days';
+--    Catatan: kalau Supabase bilang pg_cron tidak tersedia di
+--    paketmu, hapus bagian ini dan kabari Kai — ada cara lain
+--    (jadwal hapus dari aplikasi).
+-- ------------------------------------------------------------
+create extension if not exists pg_cron;
+
+-- Idempotent: hapus jadwal lama (kalau ada) sebelum buat baru,
+-- supaya file ini aman dijalankan ulang.
+select cron.unschedule(jobname)
+from cron.job
+where jobname = 'purge-global-chat-midnight';
+
+select cron.schedule(
+    'purge-global-chat-midnight',
+    '0 17 * * *',
+    $$delete from public.global_chat_messages$$
+);

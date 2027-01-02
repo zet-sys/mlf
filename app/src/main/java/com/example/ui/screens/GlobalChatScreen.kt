@@ -218,7 +218,8 @@ fun GlobalChatScreen() {
         Text("Chat Global", style = MaterialTheme.typography.titleMedium)
         Text(
             "Ngobrol bareng semua user. Tahan pesan untuk membalas, menyalin, atau menghapus. " +
-                "Jaga sopan santun — owner bisa menghapus pesan yang melanggar.",
+                "Jaga sopan santun — owner bisa menghapus pesan yang melanggar. " +
+                "Riwayat chat dihapus otomatis tiap jam 00.00.",
             style = MaterialTheme.typography.bodySmall,
         )
         if (username.isBlank()) {
