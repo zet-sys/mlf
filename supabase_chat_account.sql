@@ -53,6 +53,14 @@ create policy "chat_insert" on public.global_chat_messages
     for insert to anon, authenticated
     with check (char_length(message) between 1 and 500);
 
+-- Hak akses tabel (WAJIB, jangan dihapus!): policy RLS di atas
+-- hanya menyaring baris — role anon/authenticated tetap butuh
+-- GRANT dasar pada tabel, kalau tidak PostgREST menolak dengan
+-- error 42501 "permission denied for table". Sequence dibutuhkan
+-- karena id memakai identity (insert butuh USAGE pada sequence).
+grant select, insert on public.global_chat_messages to anon, authenticated;
+grant usage, select on sequence public.global_chat_messages_id_seq to anon, authenticated;
+
 -- ------------------------------------------------------------
 -- 2) Hapus pesan chat (soft delete).
 --    Boleh: pemilik pesan, atau owner (plan = 'owner').
