@@ -68,7 +68,7 @@ fun durationLabel(unit: String, count: Int): String {
     return "$count $u"
 }
 
-private fun supabaseGet(path: String): String = withContext(Dispatchers.IO) {
+private suspend fun supabaseGet(path: String): String = withContext(Dispatchers.IO) {
     val conn = URL("$SUPABASE_URL$path").openConnection() as HttpURLConnection
     try {
         conn.requestMethod = "GET"
@@ -87,7 +87,7 @@ private fun supabaseGet(path: String): String = withContext(Dispatchers.IO) {
     }
 }
 
-private fun supabasePost(path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
+private suspend fun supabasePost(path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
     val conn = URL("$SUPABASE_URL$path").openConnection() as HttpURLConnection
     try {
         conn.requestMethod = "POST"
