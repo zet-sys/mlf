@@ -41,10 +41,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
@@ -122,6 +124,7 @@ private val appDestinations = listOf(
     NavDestination(AppTab.HOME, R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home),
     NavDestination(AppTab.SEARCH, R.string.nav_search, Icons.Rounded.Apps, Icons.Outlined.Apps),
     NavDestination(AppTab.NOKOS, R.string.nav_nokos, Icons.Rounded.Sms, Icons.Outlined.Sms),
+    NavDestination(AppTab.CHAT, R.string.nav_chat, Icons.Rounded.Forum, Icons.Outlined.Forum),
     NavDestination(AppTab.HISTORY, R.string.nav_history, Icons.Rounded.History, Icons.Outlined.History),
     NavDestination(AppTab.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
 )
@@ -536,6 +539,7 @@ private fun MlFinderApp(
                                 )
 
                                 AppTab.NOKOS -> com.example.ui.screens.NokosScreen()
+                                AppTab.CHAT -> com.example.ui.screens.GlobalChatScreen()
                                 AppTab.SEARCH -> com.example.ui.screens.ToolsScreen {
                                     SearchScreen(
                                     query = searchQuery,

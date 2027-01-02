@@ -59,6 +59,7 @@ enum class AppTab(val route: String) {
     HOME("home"),
     SEARCH("search"),
     NOKOS("nokos"),
+    CHAT("chat"),
     HISTORY("history"),
     SETTINGS("settings"),
 }
